@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(venv/bin/python ai_queue.py *)",
+      "Bash(venv/Scripts/python.exe ai_queue.py *)",
+      "PowerShell(venv/Scripts/python.exe ai_queue.py *)",
+      "Bash(venv/bin/python app.py)",
+      "Bash(venv/Scripts/python.exe app.py)",
+      "PowerShell(venv/Scripts/python.exe app.py)",
+      "Edit(/ai_work/**)",
+      "WebSearch"
+    ]
+  }
+}

@@ -260,21 +260,18 @@
     <div class="card outreach-card" id="outreachCard">
       <h2>Reach the recruiter directly</h2>
       <div class="outreach-intro">After you apply through the portal, send one short note to the person who'll actually read it. Three lines, no attachments.</div>
-      <div class="outreach-status" id="outreachStatus">Drafting your note and looking up who to send it to...</div>
+      <div class="outreach-status" id="outreachStatus">Drafting your note. This can take a minute or two...</div>
       <div id="outreachBody" style="display: none;">
         <h3>1. Find the person</h3>
         <ul class="outreach-links" id="outreachLinks"></ul>
         <div class="hint">Opens LinkedIn in your browser. Set the "Current company" filter, and look for whoever recruits for this function.</div>
-        <div id="hunterContacts"></div>
 
-        <h3>2. Get their email</h3>
+        <h3>2. Who is it?</h3>
         <div class="name-row">
-          <input type="text" id="recruiterFirst" placeholder="First name">
-          <input type="text" id="recruiterLast" placeholder="Last name">
-          <button type="button" class="lookup-btn" id="lookupEmailBtn" style="display: none;">Look up exact email</button>
+          <input type="text" id="recruiterFirst" placeholder="First name" aria-label="Their first name">
+          <input type="text" id="recruiterEmail" placeholder="Email, if you have it" aria-label="Their email">
         </div>
-        <div class="email-result" id="emailResult"></div>
-        <div class="hint" id="emailHint"></div>
+        <div class="hint">No email? Send the LinkedIn note instead.</div>
 
         <h3>3. Send this</h3>
         <div class="draft-label"><span>Subject</span><button type="button" class="copy-btn" data-copy="outreachSubject">Copy</button></div>
@@ -491,12 +488,8 @@
       var statusEl = document.getElementById('outreachStatus');
       var bodyEl = document.getElementById('outreachBody');
       var linksEl = document.getElementById('outreachLinks');
-      var contactsEl = document.getElementById('hunterContacts');
       var firstEl = document.getElementById('recruiterFirst');
-      var lastEl = document.getElementById('recruiterLast');
-      var lookupBtn = document.getElementById('lookupEmailBtn');
-      var emailResult = document.getElementById('emailResult');
-      var emailHint = document.getElementById('emailHint');
+      var addressEl = document.getElementById('recruiterEmail');
       var subjectEl = document.getElementById('outreachSubject');
       var emailEl = document.getElementById('outreachEmail');
       var noteEl = document.getElementById('outreachNote');
@@ -506,25 +499,11 @@
 
       var templates = { email: '', note: '' };
       var edited = { email: false, note: false };  // a hand-edited draft is never overwritten by a name change
-      var hunter = {};
-      var foundEmail = '';  // an exact address from Hunter beats the pattern guess
-
       function el(tag, text, cls) {
         var e = document.createElement(tag);
         if (text) e.textContent = text;
         if (cls) e.className = cls;
         return e;
-      }
-
-      function slug(s) {
-        return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9-]/g, '');
-      }
-
-      function patternEmail() {
-        var f = slug(firstEl.value), l = slug(lastEl.value);
-        if (!hunter.pattern || !hunter.domain || !f || !l) return '';
-        return hunter.pattern.replace('{first}', f).replace('{last}', l)
-          .replace('{f}', f[0]).replace('{l}', l[0]) + '@' + hunter.domain;
       }
 
       function render() {
@@ -534,83 +513,15 @@
         noteCount.textContent = noteEl.value.length + ' / ' + NOTE_LIMIT;
         noteCount.className = 'char-count' + (noteEl.value.length > NOTE_LIMIT ? ' over' : '');
 
-        var addr = foundEmail || patternEmail();
-        emailResult.textContent = '';
-        if (addr) {
-          emailResult.appendChild(document.createTextNode(foundEmail ? 'Email: ' : 'Likely email (from their format): '));
-          emailResult.appendChild(el('strong', addr));
-        }
+        var addr = encodeURIComponent(addressEl.value.trim()).replace('%40', '@');
         mailtoLink.href = 'mailto:' + addr + '?subject=' + encodeURIComponent(subjectEl.value) +
           '&body=' + encodeURIComponent(emailEl.value);
       }
 
-      function setHint() {
-        if (!hunter.enabled) {
-          emailHint.textContent = 'Add a free Hunter.io API key to .env as HUNTER_API_KEY and this fills in the ' +
-            "company's real email format and can look up exact addresses. Until then, send the LinkedIn note in step 3.";
-        } else if (hunter.error) {
-          emailHint.textContent = hunter.error;
-        } else if (hunter.pattern) {
-          emailHint.textContent = 'Hunter matched ' + (hunter.organization || 'this company') + ' to ' + hunter.domain +
-            '; their usual format is ' + hunter.pattern + '@' + hunter.domain +
-            '. A format guess can bounce, so use Look up exact email before sending.';
-        } else {
-          emailHint.textContent = 'Hunter matched ' + (hunter.organization || 'this company') + ' to ' +
-            (hunter.domain || 'no domain') + ' but has no address format on record. Try Look up exact email.';
-        }
-      }
-
-      function renderContacts() {
-        var contacts = hunter.contacts || [];
-        if (!contacts.length) return;
-        contactsEl.appendChild(el('div', 'People Hunter has on record in HR/recruiting at ' +
-          (hunter.organization || hunter.domain) + ". Records go stale, so confirm on LinkedIn they're still there:", 'hint'));
-        contacts.forEach(function (c) {
-          var row = el('div', null, 'contact-row');
-          var left = el('div');
-          left.appendChild(el('div', c.first_name + ' ' + c.last_name));
-          left.appendChild(el('div', [c.position, c.email, c.confidence != null ? c.confidence + '% confidence' : '']
-            .filter(Boolean).join(' · '), 'contact-meta'));
-          var use = el('button', 'Use', 'use-btn');
-          use.type = 'button';
-          use.addEventListener('click', function () {
-            firstEl.value = c.first_name;
-            lastEl.value = c.last_name;
-            foundEmail = c.email;
-            render();
-          });
-          row.appendChild(left);
-          row.appendChild(use);
-          contactsEl.appendChild(row);
-        });
-      }
-
-      [firstEl, lastEl].forEach(function (input) {
-        input.addEventListener('input', function () { foundEmail = ''; render(); });
-      });
+      [firstEl, addressEl].forEach(function (input) { input.addEventListener('input', render); });
       emailEl.addEventListener('input', function () { edited.email = true; render(); });
       noteEl.addEventListener('input', function () { edited.note = true; render(); });
       subjectEl.addEventListener('input', render);
-
-      lookupBtn.addEventListener('click', function () {
-        lookupBtn.disabled = true;
-        emailHint.textContent = 'Looking up...';
-        fetch('/find_email', { method: 'POST', body: new URLSearchParams({
-          first_name: firstEl.value, last_name: lastEl.value,
-          domain: hunter.domain || '', company: form.querySelector('input[name="company"]').value
-        }) })
-          .then(function (r) { return r.json(); })
-          .then(function (data) {
-            if (data.error) { emailHint.textContent = data.error; return; }
-            if (!data.email) { emailHint.textContent = "Hunter couldn't find an address for that name."; return; }
-            foundEmail = data.email;
-            emailHint.textContent = 'Hunter found this address (' + data.score + '% confidence' +
-              (data.verification ? ', verification: ' + data.verification : '') + ').';
-            render();
-          })
-          .catch(function (e) { emailHint.textContent = 'Error: ' + e.message; })
-          .finally(function () { lookupBtn.disabled = false; });
-      });
 
       document.querySelectorAll('#outreachCard .copy-btn[data-copy]').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -642,11 +553,6 @@
             li.appendChild(a);
             linksEl.appendChild(li);
           });
-
-          hunter = data.hunter || {};
-          lookupBtn.style.display = hunter.enabled && !hunter.error ? '' : 'none';
-          setHint();
-          renderContacts();
 
           var o = data.outreach || {};
           templates.email = o.email_body || '';

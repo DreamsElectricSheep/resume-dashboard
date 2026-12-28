@@ -19,7 +19,7 @@ from reportlab.lib.colors import black
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, HRFlowable, KeepTogether
 
 _FONT_DIR_CANDIDATES = [
     Path(r"C:\Windows\Fonts"),      # native Windows
@@ -135,11 +135,11 @@ def _story(state: dict) -> list:
 
     story.append(Paragraph(_escape(contact["name"]), styles["name"]))
     story.append(Paragraph(
-        _escape(f"{contact['location']} | {contact['phone']} | {contact['email']}"),
+        _escape(" | ".join(filter(None, (contact["location"], contact["phone"], contact["email"])))),
         styles["contact"],
     ))
     story.append(Paragraph(
-        _escape(f"{contact['linkedin']} | {contact['github']}"),
+        _escape(" | ".join(filter(None, (contact["linkedin"], contact["github"])))),
         styles["contact"],
     ))
 
@@ -183,7 +183,8 @@ def _story(state: dict) -> list:
         if line.strip():
             story.append(Paragraph(_escape(line), styles["edu"]))
 
-    story += section_header(state["interests_title"])
+    if any(line.strip() for line in state["interests"]):
+        story += section_header(state["interests_title"])
     for line in state["interests"]:
         if line.strip():
             story.append(bullet(line))

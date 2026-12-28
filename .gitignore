@@ -1,10 +1,12 @@
-# Your own data and keys: never commit these
+# Your own data: never commit these
 .env
 .env.*
 !.env.example
 personal_data.py
 learned_facts*.json
-recruiter_cache.json
+master_draft.json
+ai_work/
+.claude/settings.local.json
 Resume/
 *.pdf
 *.docx

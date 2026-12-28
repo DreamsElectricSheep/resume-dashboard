@@ -27,7 +27,10 @@
   <div class="subtitle">Paste a job link &rarr; get a fit score, honest gaps, and a team research brief first. Drafting the actual resume is a separate step you trigger only if it's worth pursuing.</div>
 
   {% if using_sample %}
-    <div class="fetch-fail"><strong>You're using the sample resume (Jane Doe).</strong> Copy <code>personal_data.example.py</code> to <code>personal_data.py</code>, put your own details in it, and restart.</div>
+    <div class="fetch-fail"><strong>You're using the sample resume (Jane Doe).</strong> <a href="/setup">Set up the dashboard</a> with your own resumes to get started.</div>
+  {% endif %}
+  {% if claude == 'away' %}
+    <div class="fetch-fail"><strong>Claude Code isn't connected.</strong> It does the reading and writing here. <a href="/setup/claude">Connect it</a>.</div>
   {% endif %}
 
   {% if error %}
@@ -68,11 +71,12 @@
 
   <div class="note">
     <strong>How this works:</strong> this first step only scores fit and surfaces honest gaps
-    &mdash; it doesn't draft any resume content, to save tokens on postings that turn out not to
+    &mdash; it doesn't draft any resume content, to save your plan's usage on postings that turn out not to
     be worth pursuing. Once you review the gaps, a "Generate Document" button drafts the actual
     resume, fact-constrained to your master resume, and you can edit any section right in the
     browser before it's saved. Nothing here submits an application anywhere &mdash; you review
     and send it yourself.
   </div>
+  <p style="font-size: 0.85rem"><a href="/setup/resumes">Add more resumes</a> &middot; <a href="/setup/claude">Claude Code connection</a></p>
 </body>
 </html>

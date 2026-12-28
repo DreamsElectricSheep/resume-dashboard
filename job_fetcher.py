@@ -16,7 +16,7 @@ HEADERS = {
 }
 
 # Below this many characters of extracted body text, treat the fetch as a
-# failure (bot-wall / JS-only page) rather than silently handing Gemini a
+# failure (bot-wall / JS-only page) rather than silently handing the AI a
 # near-empty posting.
 MIN_USABLE_CHARS = 400
 

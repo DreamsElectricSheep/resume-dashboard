@@ -13,23 +13,17 @@ different application.
 
 import copy
 import html
-import importlib.util
 import json
 import os
 import re
+import runpy
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
-USING_SAMPLE_DATA = not (HERE / "personal_data.py").exists()
-if USING_SAMPLE_DATA:
-    _spec = importlib.util.spec_from_file_location("personal_data_example", HERE / "personal_data.example.py")
-    personal_data = importlib.util.module_from_spec(_spec)
-    _spec.loader.exec_module(personal_data)
-else:
-    import personal_data
-
+PROFILE_PATH = HERE / "personal_data.py"
 RESUME_ROOT = Path(os.environ.get("RESUME_ROOT") or Path.home() / "Resume").expanduser()
 
 # Living-document store: real facts the candidate has explicitly confirmed via
@@ -40,48 +34,62 @@ RESUME_ROOT = Path(os.environ.get("RESUME_ROOT") or Path.home() / "Resume").expa
 # touch the Word file (which is slow to edit and prone to Word-lock issues).
 # Periodically worth hand-merging into the actual docx as a cleanup pass, but
 # that's a manual "consolidate" step, not something every application needs.
-# Kept apart while on the sample, so trying the app never mixes sample facts
-# into your own resume later.
-LEARNED_FACTS_PATH = HERE / ("learned_facts.sample.json" if USING_SAMPLE_DATA else "learned_facts.json")
-
-# Structural facts kept OUTSIDE the LLM's control -- employer names, titles,
-# and dates are never something Gemini is asked to reproduce from scratch;
-# they're spliced in verbatim here so a hallucinated date/title is structurally
-# impossible, not just prompted against. Real values live in personal_data.py
-# (gitignored) -- see personal_data.example.py for the template.
-CONTACT = personal_data.CONTACT
-EMPLOYMENT_META = personal_data.EMPLOYMENT_META
-MASTER_BULLETS_BY_EMPLOYER = personal_data.MASTER_BULLETS_BY_EMPLOYER
-MASTER_SKILLS = personal_data.MASTER_SKILLS
-EDUCATION_CERTIFICATIONS = personal_data.EDUCATION_CERTIFICATIONS
-INTERESTS_SECTION_TITLE = personal_data.INTERESTS_SECTION_TITLE
-INTERESTS = personal_data.INTERESTS
-
-# A couple of past tailored resumes / cover letters, used only for tone/voice
-# reference during drafting -- never as a source of facts.
-STYLE_REFERENCE_PATHS = [
-    RESUME_ROOT.joinpath(*parts) for parts in personal_data.STYLE_REFERENCE_RELATIVE_PATHS
-]
+LEARNED_FACTS_PATH = HERE / "learned_facts.json"
 
 
-def _extract_docx_text(path: Path) -> str:
-    """Minimal docx text extraction via zipfile + regex (no external deps)."""
-    if not path.exists():
-        return ""
-    try:
-        with zipfile.ZipFile(path) as z:
-            xml = z.read("word/document.xml").decode("utf-8", errors="replace")
-    except (PermissionError, OSError):
-        # Locked (e.g. open in Word) or otherwise unreadable -- these are
-        # best-effort style references, not ground-truth facts, so skip
-        # rather than fail the whole pipeline.
-        return ""
-    xml = re.sub(r"</w:p>", "\n", xml)
+def load_profile():
+    """(Re)loads the person's resume facts into this module. Runs at import, and
+    again when the setup page saves a new personal_data.py.
+
+    Structural facts are kept OUTSIDE the LLM's control: employer names, titles,
+    and dates are never something it is asked to reproduce from scratch. They're
+    spliced in from here, so a made-up date or title is structurally impossible,
+    not just prompted against."""
+    global USING_SAMPLE_DATA, LEARNED_FACTS_PATH, personal_data, CONTACT, EMPLOYMENT_META
+    global MASTER_BULLETS_BY_EMPLOYER, MASTER_SKILLS, EDUCATION_CERTIFICATIONS
+    global INTERESTS_SECTION_TITLE, INTERESTS, STYLE_REFERENCE_PATHS
+    USING_SAMPLE_DATA = not PROFILE_PATH.exists()
+    personal_data = SimpleNamespace(**runpy.run_path(
+        str(HERE / "personal_data.example.py" if USING_SAMPLE_DATA else PROFILE_PATH)))
+    # Kept apart while on the sample, so trying the app never mixes sample facts
+    # into your own resume later.
+    LEARNED_FACTS_PATH = HERE / ("learned_facts.sample.json" if USING_SAMPLE_DATA else "learned_facts.json")
+    CONTACT = personal_data.CONTACT
+    EMPLOYMENT_META = personal_data.EMPLOYMENT_META
+    MASTER_BULLETS_BY_EMPLOYER = personal_data.MASTER_BULLETS_BY_EMPLOYER
+    MASTER_SKILLS = personal_data.MASTER_SKILLS
+    EDUCATION_CERTIFICATIONS = personal_data.EDUCATION_CERTIFICATIONS
+    INTERESTS_SECTION_TITLE = personal_data.INTERESTS_SECTION_TITLE
+    INTERESTS = personal_data.INTERESTS
+    # Past tailored resumes / cover letters, used only for tone/voice reference
+    # during drafting -- never as a source of facts.
+    STYLE_REFERENCE_PATHS = [RESUME_ROOT.joinpath(*parts) for parts in personal_data.STYLE_REFERENCE_RELATIVE_PATHS]
+
+
+load_profile()
+
+
+def docx_text(source, with_headers: bool = False) -> str:
+    """Minimal docx text extraction via zipfile + regex (no external deps).
+    source is a path or an open file. Contact details often sit in the page
+    header, which with_headers puts first."""
+    with zipfile.ZipFile(source) as z:
+        parts = sorted(n for n in z.namelist() if with_headers and re.fullmatch(r"word/header\d*\.xml", n))
+        xml = "</w:p>".join(z.read(n).decode("utf-8", errors="replace") for n in parts + ["word/document.xml"])
+    xml = re.sub(r"</w:p>|<w:br/>", "\n", xml)
     xml = re.sub(r"<w:tab/>", "\t", xml)
     text = re.sub(r"<[^>]+>", "", xml)
     text = re.sub(r"\n{3,}", "\n\n", text)
-    text = html.unescape(text)  # &amp; -> &, &#8217; -> ’, etc.
-    return text.strip()
+    return html.unescape(text).strip()  # &amp; -> &, &#8217; -> ’, etc.
+
+
+def _extract_docx_text(path: Path) -> str:
+    """docx_text(), or "" when the file is missing, locked (e.g. open in Word),
+    or otherwise unreadable, so it's skipped rather than failing the pipeline."""
+    try:
+        return docx_text(path)
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return ""
 
 
 def load_learned_facts() -> list[dict]:
@@ -99,7 +107,7 @@ def load_learned_facts() -> list[dict]:
 
 def save_learned_facts(new_facts: list[dict], source_company: str, source_role: str) -> list[dict]:
     """Appends newly-confirmed facts to the living-document store. Each fact
-    dict from Gemini has {category, employer, text} -- date/source are added
+    dict from the AI has {category, employer, text} -- date/source are added
     here for an audit trail. Returns the saved entries (with dates/source)
     for a confirmation banner.
 

@@ -175,8 +175,7 @@
         <li>{{ statement.text }}{% for source in statement.sources %} <a class="brief-source" href="{{ source.url }}" target="_blank" rel="noopener">{{ source.title }}</a>{% endfor %}</li>
         {% endfor %}
       </ul>
-      <div class="search-suggestions">{{ research.search_suggestions_html|safe }}</div>
-      <div class="research-note">From Google Search. Only statements tied to a source are shown, but a detail like a date can still be off, so open the link before relying on one. This isn't passed to scoring or drafting automatically: use the notes box to bring across anything you want used.</div>
+      <div class="research-note">Claude Code found these with a web search. Open the link before relying on one, because a detail like a date can be off. This isn't passed to scoring or drafting automatically: use the notes box to bring across anything you want used.</div>
       {% endif %}
       <label class="notes-label" for="notes_brief">Notes on the research brief above (optional)</label>
       <textarea class="notes" name="notes_brief" placeholder="e.g. Reference this specific initiative in the summary."></textarea>

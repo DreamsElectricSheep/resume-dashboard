@@ -31,7 +31,7 @@ STYLE_REFERENCE_RELATIVE_PATHS = [
 # "role_key" disambiguates two employment periods that share the same
 # "employer" display name (e.g. you worked at the same company twice, years
 # apart, in different roles) -- role_key is the unique identifier used
-# everywhere facts get looked up (MASTER_BULLETS_BY_EMPLOYER, the Gemini
+# everywhere facts get looked up (MASTER_BULLETS_BY_EMPLOYER, the AI
 # prompt/response JSON), while "employer" stays the plain display name shown
 # on the actual resume. If you never have two stints at the same company,
 # role_key can just equal employer for every entry.

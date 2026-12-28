@@ -1,6 +1,6 @@
 """
-Every AI call goes through _call() here: Google Gemini by default, or any
-provider with an OpenAI-compatible API when LLM_BASE_URL is set. LLM usage in this tool is deliberately constrained
+Every prompt is here. _call() hands each one to the Claude Code session that is
+open in this folder (see ai_queue.py). LLM usage in this tool is deliberately constrained
 to two roles, never a third:
   1. Structured extraction (parse a job posting into fields)
   2. Drafting/synthesis GROUNDED in facts we hand it explicitly
@@ -9,29 +9,13 @@ It is never allowed to invent a fact that isn't present in the master resume
 or the fetched job posting -- the prompts below say so explicitly, and the
 fit-score reasoning is asked to cite which resume bullet supports each claim
 so a fabricated line is easy to catch on review. Web research is separate:
-see web_research.py, which verifies its results against search metadata.
+see web_research.py.
 """
 
 import json
-import os
 import re
-import requests
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-# Google retires models over time. If calls start failing with HTTP 404, set
-# these in .env to current names from ai.google.dev/gemini-api/docs/models.
-MODEL_FAST = os.environ.get("GEMINI_MODEL_FAST") or "gemini-3.5-flash-lite"
-MODEL_QUALITY = os.environ.get("GEMINI_MODEL_QUALITY") or "gemini-3.6-flash"
-
-# Set these to use another provider: OpenAI, OpenRouter, or a model on this
-# computer through Ollama or LM Studio. See the README.
-LLM_BASE_URL = (os.environ.get("LLM_BASE_URL") or "").rstrip("/")
-LLM_API_KEY = os.environ.get("LLM_API_KEY") or ""
-LLM_MODEL = os.environ.get("LLM_MODEL") or ""
-LLM_TIMEOUT = int(os.environ.get("LLM_TIMEOUT") or 300)  # local models can be slow
-
-ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-
+import ai_queue
 # Em dashes are a well-known LLM writing tell -- recruiters and ATS-adjacent
 # screening tools flag them as a signal that a resume/cover-letter was
 # AI-generated. Every prompt that produces prose the candidate might actually
@@ -63,65 +47,14 @@ JARGON_TRANSLATION_RULE = (
 )
 
 
-def _call(prompt: str, model: str, json_mode: bool = True, temperature: float = 0.3) -> str:
-    if LLM_BASE_URL:
-        return _call_openai_compatible(prompt)
-    if not GEMINI_API_KEY:
-        raise RuntimeError("No AI is set up yet. Put a GEMINI_API_KEY in .env, or set LLM_BASE_URL and "
-                           "LLM_MODEL to use another provider, then restart.")
-    url = ENDPOINT.format(model=model)
-    # `temperature` param kept for callers but not sent: current Gemini
-    # models deprecate it.
-    body = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {},
-    }
-    if json_mode:
-        body["generationConfig"]["responseMimeType"] = "application/json"
-    # The key goes in a header, not the URL: an HTTP error's text includes the
-    # URL, and app.py shows that text and the traceback on the error page.
-    r = requests.post(url, headers={"x-goog-api-key": GEMINI_API_KEY}, json=body, timeout=60)
-    r.raise_for_status()
-    data = r.json()
-    try:
-        return data["candidates"][0]["content"]["parts"][0]["text"]
-    except (KeyError, IndexError) as e:
-        raise RuntimeError(f"Unexpected Gemini response shape: {data}") from e
-
-
-def _call_openai_compatible(prompt: str) -> str:
-    """One chat completion. response_format isn't sent because providers differ
-    on what they accept; the prompts ask for JSON and _call_json() retries."""
-    if not LLM_MODEL:
-        raise RuntimeError("LLM_BASE_URL is set but LLM_MODEL isn't. Add the model name to .env, then restart.")
-    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
-    r = requests.post(f"{LLM_BASE_URL}/chat/completions", headers=headers, timeout=LLM_TIMEOUT,
-                      json={"model": LLM_MODEL, "messages": [{"role": "user", "content": prompt}]})
-    if not r.ok:
-        raise RuntimeError(f"The AI provider returned HTTP {r.status_code}: {r.text[:300]}")
-    data = r.json()
-    try:
-        choice = data["choices"][0]
-        text = choice["message"]["content"]
-    except (KeyError, IndexError, TypeError) as e:
-        raise RuntimeError(f"Unexpected response from the AI provider: {str(data)[:300]}") from e
-    if choice.get("finish_reason") == "length":
-        raise RuntimeError("The AI's answer was cut off. Use a model with a larger context or output limit.")
-    return text or ""
+def _call(prompt: str) -> str:
+    return ai_queue.ask(prompt)
 
 
 def _parse_json(text: str) -> dict:
-    # Some reasoning models put their thinking in the answer itself.
-    text = re.sub(r"^\s*<think>.*?</think>", "", text, flags=re.S).strip()
-    text = re.sub(r"^```(json)?", "", text).strip()
+    text = re.sub(r"^```(json)?", "", text.strip()).strip()
     text = re.sub(r"```$", "", text).strip()
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        # LLM JSON output occasionally has a single trailing-comma slip --
-        # cheap to repair before giving up and forcing a full regeneration.
-        repaired = re.sub(r",(\s*[}\]])", r"\1", text)
-        return json.loads(repaired)
+    return json.loads(text)
 
 
 def _strip_em_dashes(obj):
@@ -139,26 +72,15 @@ def _strip_em_dashes(obj):
     return obj
 
 
-def _call_json(prompt: str, model: str, temperature: float = 0.3, max_attempts: int = 3) -> dict:
-    """Calls the model and parses its JSON response, retrying on a parse
-    failure rather than surfacing a raw traceback -- Gemini occasionally
-    emits a single malformed character (often around an apostrophe in
-    resume text, e.g. "company's") despite responseMimeType=application/json,
-    and since generation is stochastic, a fresh attempt usually succeeds."""
-    last_error = None
-    last_text = ""
+def _call_json(prompt: str, max_attempts: int = 3) -> dict:
+    """The answer, parsed. ai_queue.py already checks that it's valid JSON when
+    Claude Code hands it in, so a retry here is only a backstop."""
     for attempt in range(1, max_attempts + 1):
-        last_text = _call(prompt, model, json_mode=True, temperature=temperature)
         try:
-            return _parse_json(last_text)
+            return _parse_json(_call(prompt))
         except json.JSONDecodeError as e:
-            last_error = e
-    snippet_start = max(0, last_error.pos - 200)
-    snippet = last_text[snippet_start:last_error.pos + 200]
-    raise RuntimeError(
-        f"The AI returned malformed JSON {max_attempts} times in a row "
-        f"({last_error}). Text around the failure point:\n---\n{snippet}\n---"
-    ) from last_error
+            if attempt == max_attempts:
+                raise RuntimeError(f"The AI's answer wasn't valid JSON ({e}). Try again.") from e
 
 
 def extract_job_posting(raw_text: str) -> dict:
@@ -232,7 +154,7 @@ JOB POSTING TEXT:
 {raw_text[:12000]}
 ---
 """
-    return _call_json(prompt, MODEL_FAST)
+    return _call_json(prompt)
 
 
 def score_fit(master_resume: str, job_fields: dict, master_skills: list[str],
@@ -339,7 +261,7 @@ Return ONLY JSON with this shape:
   }}
 }}
 """
-    return _strip_em_dashes(_call_json(prompt, MODEL_QUALITY, temperature=0.0))
+    return _strip_em_dashes(_call_json(prompt))
 
 
 def _str_list(value) -> list[str]:
@@ -653,7 +575,7 @@ RESEARCH BRIEF:
 {research_brief}
 ---
 """
-    return _draft_shape(_strip_em_dashes(_call_json(prompt, MODEL_QUALITY, temperature=0.4)))
+    return _draft_shape(_strip_em_dashes(_call_json(prompt)))
 
 
 def screen_resume_draft(job_fields: dict, state: dict, caps: dict, issues: dict,
@@ -767,7 +689,7 @@ Return ONLY JSON with this shape:
   "unsupported": ["each posting responsibility or requirement the draft has no evidence for, in a few words"]
 }}
 """
-    raw = _strip_em_dashes(_call_json(prompt, MODEL_QUALITY, temperature=0.2))
+    raw = _strip_em_dashes(_call_json(prompt))
     if isinstance(raw, list) and len(raw) == 1:
         raw = raw[0]
     if not isinstance(raw, dict):
@@ -817,7 +739,7 @@ source, facts merged from several sources, facts left out.
 
 Return ONLY JSON: {{"items": [{{"index": 0, "faithful": true, "problem": "empty if faithful, else one sentence naming what changed"}}]}}
 """
-    res = _call_json(prompt, MODEL_QUALITY, temperature=0.0)
+    res = _call_json(prompt)
     return {r["index"]: (r.get("problem") or "it changes what the source says").strip()
             for r in (res.get("items", []) if isinstance(res, dict) else [])
             if isinstance(r, dict) and isinstance(r.get("index"), int) and r.get("faithful") is False}
@@ -946,7 +868,7 @@ MASTER RESUME:
 {master_resume}
 ---
 """
-    result = _call_json(prompt, MODEL_QUALITY, temperature=0.0)
+    result = _call_json(prompt)
     by_index = {}
     for r in result.get("items", []) if isinstance(result, dict) else []:
         if isinstance(r, dict) and isinstance(r.get("index"), int):
@@ -1114,7 +1036,7 @@ POSTING: {job_fields.get('role_title')} at {job_fields.get('company')}
 """
 
     def _run(extra: str = "", seen: list[str] | None = None) -> dict[int, list[str]]:
-        result = _strip_em_dashes(_call_json(_prompt(extra, seen or []), MODEL_QUALITY, temperature=0.7))
+        result = _strip_em_dashes(_call_json(_prompt(extra, seen or [])))
         found = {}
         for r in result.get("items", []) if isinstance(result, dict) else []:
             if isinstance(r, dict) and isinstance(r.get("index"), int):
@@ -1223,7 +1145,7 @@ POSTING CONTEXT (for the label and plain-language wording only, never a source o
 """
 
     def _run(extra: str = "") -> dict:
-        res = _strip_em_dashes(_call_json(_prompt(extra), MODEL_QUALITY, temperature=0.2))
+        res = _strip_em_dashes(_call_json(_prompt(extra)))
         return {b.get("index"): (b.get("bullet") or "").strip()
                 for b in (res.get("bullets", []) if isinstance(res, dict) else [])
                 if isinstance(b, dict)}
@@ -1322,7 +1244,7 @@ def apply_resume_edit(section: str, current_content: str, instruction: str, job_
 
     LINE-BASED sections (bullets/skills/education) use a REMOVE-BY-NUMBER +
     ADD-NEW-LINES patch instead of asking the model to echo the whole
-    section back verbatim -- Gemini is shown current_content as a numbered
+    section back verbatim -- the model is shown current_content as a numbered
     list and only returns which line NUMBERS to remove and what new lines to
     add; this function applies that patch in plain Python. This makes "don't
     touch anything the instruction didn't mention" structurally guaranteed
@@ -1403,7 +1325,7 @@ CANDIDATE'S INSTRUCTION:
 Return ONLY JSON: {{"updated_content": "the full new summary paragraph, ready to paste in verbatim",
 "note": "empty string unless you couldn't fully act on the instruction -- explain briefly, don't guess"}}
 """
-        result = _call_json(prompt, MODEL_QUALITY, temperature=0.15)
+        result = _call_json(prompt)
         return _strip_em_dashes({
             "updated_content": result.get("updated_content", current_content),
             "removed_lines": [],  # prose has no line-removal concept -- see the line-based branch below
@@ -1458,7 +1380,7 @@ Return ONLY JSON:
   "note": "empty string unless you couldn't fully act on the instruction -- explain briefly, don't guess"
 }}
 """
-    result = _call_json(prompt, MODEL_QUALITY, temperature=0.15)
+    result = _call_json(prompt)
     remove_set = {n for n in (result.get("remove_line_numbers") or []) if isinstance(n, int)}
     removed_lines = [l for i, l in enumerate(lines, 1) if i in remove_set]
     kept = [l for i, l in enumerate(lines, 1) if i not in remove_set]
@@ -1540,7 +1462,7 @@ TAILORED RESUME (the version they just submitted):
 {resume_text}
 ---
 """
-    result = _strip_em_dashes(_call_json(prompt, MODEL_QUALITY, temperature=0.3))
+    result = _strip_em_dashes(_call_json(prompt))
 
     warnings = []
     evidence = (result.get("evidence_line") or "").strip()

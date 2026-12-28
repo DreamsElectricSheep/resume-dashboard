@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set up Resume Dashboard</title>
+  <style>
+    body { font-family: -apple-system, Segoe UI, Arial, sans-serif; max-width: 760px; margin: 40px auto; padding: 0 20px 60px; color: #1a1a1a; background: #fafafa; line-height: 1.5; }
+    h1 { font-size: 1.5rem; margin-bottom: 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 10px; }
+    .steps { display: flex; gap: 18px; list-style: none; padding: 0; margin: 14px 0 26px; font-size: 0.9rem; color: #666; flex-wrap: wrap; }
+    .steps .on { color: #1a1a1a; font-weight: 600; border-bottom: 2px solid #1a1a1a; }
+    .card { background: white; border: 1px solid #e2e2e2; border-radius: 10px; padding: 20px 24px; margin-bottom: 18px; }
+    label { display: block; font-weight: 600; font-size: 0.9rem; margin: 14px 0 6px; }
+    label.pick { font-weight: 400; display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; }
+    label.pick input { margin-top: 5px; }
+    input[type=text], textarea { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #bbb; border-radius: 6px; font: inherit; font-size: 0.92rem; }
+    textarea { resize: vertical; min-height: 90px; }
+    .hint { font-size: 0.85rem; color: #595959; margin: 6px 0; }
+    .note, .error, .ok { border-radius: 6px; padding: 10px 14px; margin: 10px 0; font-size: 0.9rem; }
+    .note { background: #fff8e1; border: 1px solid #f0d878; color: #5c4500; }
+    .error { background: #fdecea; border: 1px solid #f5c2c0; color: #8a2b25; }
+    .ok { background: #e8f5e9; border: 1px solid #a5d6a7; color: #1a5e20; }
+    button, .btn { padding: 11px 22px; background: #1a1a1a; color: white; border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+    button.small { padding: 6px 12px; font-size: 0.85rem; background: #eef2ff; color: #1a1a1a; border: 1px solid #c7d2fe; }
+    button:disabled { opacity: 0.6; cursor: default; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+    fieldset { border: 1px solid #f0d878; background: #fffdf5; border-radius: 6px; margin: 12px 0; padding: 8px 14px; }
+    legend { font-weight: 600; font-size: 0.88rem; padding: 0 4px; }
+    details { font-size: 0.88rem; margin: 8px 0; }
+    pre { background: #f3f4f6; border: 1px solid #ddd; border-radius: 6px; padding: 10px 12px; overflow-x: auto; }
+    progress { width: 100%; height: 14px; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>Set up Resume Dashboard</h1>
+  <ol class="steps">
+    <li class="{{ 'on' if step == 'claude' }}">1. Connect Claude Code</li>
+    <li class="{{ 'on' if step in ('resumes', 'building') }}">2. Add your resumes</li>
+    <li class="{{ 'on' if step == 'review' }}">3. Check your master resume</li>
+    <li class="{{ 'on' if step == 'done' }}">4. Done</li>
+  </ol>
+  {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+  {% if message %}<div class="ok" role="status">{{ message }}</div>{% endif %}
+
+  {% if step == 'claude' %}
+  <div class="card">
+    <h2>Connect Claude Code</h2>
+    <p>Claude Code does the reading and writing for the dashboard, using your own Claude plan. There are no keys to set up.</p>
+    <div id="status" class="note" role="status">Looking for Claude Code...</div>
+    <div id="install" hidden>
+      <p><strong>1. Install Claude Code.</strong> It needs a paid Claude plan that includes Claude Code. {% if windows %}Open PowerShell and paste this:{% else %}Open a terminal and paste this:{% endif %}</p>
+      <pre><code>{% if windows %}irm https://claude.ai/install.ps1 | iex{% else %}curl -fsSL https://claude.ai/install.sh | bash{% endif %}</code></pre>
+      <p class="hint">This is the installer from <a href="https://code.claude.com/docs/en/setup" target="_blank" rel="noopener">Claude Code's own instructions</a>. If you use Claude Code in the Claude desktop app instead, skip this step.</p>
+    </div>
+    <div id="signin" hidden><p><strong>Sign in.</strong> Claude Code asks you to sign in the first time it opens.</p></div>
+    <div id="open" hidden>
+      <p><strong>Open Claude Code in this folder:</strong></p>
+      <pre><code>{{ folder }}</code></pre>
+      <p>The start file does this for you: close its window and double-click it again. Or open the folder in Claude Code yourself. If it asks whether you trust the folder, say yes. Then type:</p>
+      <pre><code>/dashboard</code></pre>
+    </div>
+    <p id="next" hidden><a class="btn" href="/setup/resumes">Continue</a></p>
+  </div>
+  <script>
+    (function poll() {
+      fetch('/setup/claude/status').then(function (r) { return r.json(); }).then(function (d) {
+        var on = d.state !== 'away', s = document.getElementById('status');
+        s.className = on ? 'ok' : 'note';
+        s.textContent = on ? 'Claude Code is connected.'
+          : !d.installed ? "Claude Code wasn't found on this computer."
+          : d.signed_in === false ? "Claude Code is installed but not signed in."
+          : "Claude Code is installed" + (d.signed_in ? " and signed in" : "") + ", but not connected yet.";
+        document.getElementById('install').hidden = on || d.installed;
+        document.getElementById('signin').hidden = on || d.signed_in === true;
+        document.getElementById('open').hidden = on;
+        document.getElementById('next').hidden = !on;
+        setTimeout(poll, 3000);
+      }).catch(function () { setTimeout(poll, 5000); });
+    })();
+  </script>
+
+  {% elif step == 'resumes' %}
+  <form method="POST" action="/setup/resumes" enctype="multipart/form-data" class="card" id="resumeForm">
+    <h2>Add every resume you have</h2>
+    <p>Old ones, versions for different jobs, all of them. Each one probably has something the others don't. They're combined into one master resume that the dashboard picks from for each job.</p>
+    <label for="resumes">Resume files (Word, PDF, or text)</label>
+    <input type="file" id="resumes" name="resumes" multiple accept=".docx,.pdf,.txt,.md">
+    <div class="hint">To pick several, hold Ctrl (Cmd on a Mac) while you click.</div>
+    <label for="pasted">Or paste one here, such as the text of your LinkedIn profile</label>
+    <textarea id="pasted" name="pasted"></textarea>
+    {% if has_profile %}<label class="pick"><input type="checkbox" name="include_current" value="1" checked> Keep what's already in my master resume and add to it</label>{% endif %}
+    <p><button type="submit">Build my master resume</button></p>
+    <div class="hint">Claude Code reads them one at a time, so a big pile can take a while. You check everything before it's saved. {% if has_draft %}<a href="/setup/review">Go back to the one you were checking</a>.{% endif %}</div>
+  </form>
+  <script>
+    document.getElementById('resumeForm').addEventListener('submit', function () { var b = this.querySelector('button'); b.disabled = true; b.textContent = 'Reading your files...'; });
+  </script>
+
+  {% elif step == 'building' %}
+  <div class="card">
+    <h2>Building your master resume</h2>
+    <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
+    <p id="now" role="status">Starting</p>
+    <div class="note" id="away" hidden><strong>Claude Code isn't connected.</strong> Open it in the dashboard's folder and type <code>/dashboard</code>. The work continues as soon as it connects.</div>
+    <div class="hint">Keep the dashboard and Claude Code running. You can leave this page and come back.</div>
+  </div>
+  <script>
+    (function poll() {
+      fetch('/setup/status').then(function (r) { return r.json(); }).then(function (d) {
+        document.getElementById('bar').value = d.done / d.total;
+        document.getElementById('now').textContent = d.step;
+        document.getElementById('away').hidden = d.claude !== 'away' || d.status !== 'running';
+        if (d.status === 'done') { location.href = '/setup/review'; return; }
+        if (d.status === 'idle') { location.href = '/setup/resumes'; return; }
+        if (d.status === 'error') {
+          var now = document.getElementById('now');
+          now.className = 'error'; now.textContent = d.error + ' ';
+          var a = document.createElement('a'); a.href = '/setup/resumes'; a.textContent = 'Try again'; now.appendChild(a);
+          return;
+        }
+        setTimeout(poll, 1500);
+      }).catch(function () { document.getElementById('now').textContent = "The dashboard isn't answering. Is it still running?"; setTimeout(poll, 4000); });
+    })();
+  </script>
+
+  {% elif step == 'review' %}
+  <p>{% if draft.files %}Built from {{ draft.files | length }} source{{ 's' if draft.files | length != 1 }}. {% endif %}Read it all and fix anything that's wrong. The dashboard treats what you save here as true.</p>
+  {% if draft.warnings %}<div class="note"><strong>Worth knowing</strong><ul>{% for w in draft.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="POST" action="/setup/review">
+    <input type="hidden" name="job_count" value="{{ draft.jobs | length }}">
+    <div class="card">
+      <h2>Contact</h2>
+      {% for n in draft.contact_notes %}<div class="note">{{ n }}</div>{% endfor %}
+      <div class="row">
+        {% for k, label in [('name', 'Name'), ('location', 'City and state'), ('phone', 'Phone'), ('email', 'Email'), ('linkedin', 'LinkedIn'), ('github', 'GitHub or website')] %}
+        <div><label for="contact_{{ k }}">{{ label }}</label><input type="text" id="contact_{{ k }}" name="contact_{{ k }}" value="{{ draft.contact[k] }}"></div>
+        {% endfor %}
+      </div>
+    </div>
+    {% for job in draft.jobs %}
+    {% set i = loop.index0 %}
+    <div class="card">
+      <h2>{{ job.employer or 'Job' }}</h2>
+      {% for n in job.notes %}<div class="note">{{ n }}</div>{% endfor %}
+      <label for="job_{{ i }}_employer">Employer</label><input type="text" id="job_{{ i }}_employer" name="job_{{ i }}_employer" value="{{ job.employer }}">
+      <div class="row">
+        <div><label for="job_{{ i }}_title">Title</label><input type="text" id="job_{{ i }}_title" name="job_{{ i }}_title" value="{{ job.title }}"></div>
+        <div><label for="job_{{ i }}_dates">Dates</label><input type="text" id="job_{{ i }}_dates" name="job_{{ i }}_dates" value="{{ job.dates }}" placeholder="Jan 2020 – Present"></div>
+      </div>
+      <input type="hidden" name="job_{{ i }}_questions" value="{{ job.questions | length }}">
+      {% for q in job.questions %}
+      {% set qi = loop.index0 %}
+      <fieldset>
+        <legend>Your resumes give different numbers here. Which is right?</legend>
+        <input type="hidden" name="job_{{ i }}_q{{ qi }}_count" value="{{ q.options | length }}">
+        {% for o in q.options %}
+        <input type="hidden" name="job_{{ i }}_q{{ qi }}_o{{ loop.index0 }}" value="{{ o }}">
+        <label class="pick"><input type="radio" name="job_{{ i }}_q{{ qi }}" value="{{ loop.index0 }}" required> <span>{{ o }}</span></label>
+        {% endfor %}
+        <label class="pick"><input type="radio" name="job_{{ i }}_q{{ qi }}" value="all"> <span>These are separate things. Keep them all.</span></label>
+        <label class="pick"><input type="radio" name="job_{{ i }}_q{{ qi }}" value="none"> <span>None of these</span></label>
+      </fieldset>
+      {% endfor %}
+      <label for="job_{{ i }}_bullets">What you did, one per line</label>
+      <textarea id="job_{{ i }}_bullets" name="job_{{ i }}_bullets" rows="{{ [[job.bullets | length * 2, 4] | max, 24] | min }}">{{ job.bullets | join('\n') }}</textarea>
+      {% if job.similar %}<details><summary>{{ job.similar | length }} similar line{{ 's' if job.similar | length != 1 }} left out</summary><ul>{% for s in job.similar %}<li>{{ s }}</li>{% endfor %}</ul></details>{% endif %}
+      <label for="job_{{ i }}_more">Anything missing? Say it in your own words</label>
+      <textarea id="job_{{ i }}_more" name="job_{{ i }}_more" rows="2" style="min-height: 50px" placeholder="e.g. I also trained new hires, about 12 a year">{{ job.more }}</textarea>
+      <label class="pick"><input type="checkbox" name="job_{{ i }}_remove" value="1"> Leave this job out</label>
+    </div>
+    {% endfor %}
+    <div class="card">
+      <h2><label for="skills" style="margin: 0; font-size: inherit">Skills, one group per line</label></h2>
+      <textarea id="skills" name="skills" rows="7">{{ draft.skills | join('\n') }}</textarea>
+      <div class="hint">Like this: "Data: SQL, Excel". Remove anything you couldn't talk about in an interview.</div>
+      <label for="education">Education and certifications, one per line</label>
+      <textarea id="education" name="education" rows="5">{{ draft.education | join('\n') }}</textarea>
+      <div class="hint">End each with its month and year, like "June 2021", so they sort in order.</div>
+      <label for="projects_title">Name of the last section</label>
+      <input type="text" id="projects_title" name="projects_title" value="{{ draft.projects_title or 'Projects & Interests' }}">
+      <label for="projects">Projects and interests, one per line</label>
+      <textarea id="projects" name="projects" rows="4">{{ draft.projects | join('\n') }}</textarea>
+    </div>
+    {% if draft.unmatched %}
+    <div class="card"><h2>Lines that weren't used</h2>
+      <p>The AI's copy of these didn't match your resume word for word. If one is right, copy it into the job it belongs to.</p>
+      <ul>{% for u in draft.unmatched %}<li>{{ u.text }} <span class="hint">({{ u.file }})</span></li>{% endfor %}</ul></div>
+    {% endif %}
+    <button type="submit">Save my master resume</button>
+  </form>
+
+  {% else %}
+  <div class="card">
+    <h2>You're ready</h2>
+    <p>Your master resume is saved on this computer. Finished PDFs go in <code>{{ resume_root }}</code>.</p>
+    <p>To open the dashboard next time, double-click the same start file. Keep Claude Code open while you use it. To stop, close the windows it opened.</p>
+    <p><a class="btn" href="/">Check a job posting</a></p>
+    <div class="hint">Found another old resume? <a href="/setup/resumes">Add it</a>.</div>
+  </div>
+  {% endif %}
+</body>
+</html>

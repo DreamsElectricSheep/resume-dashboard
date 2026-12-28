@@ -28,21 +28,28 @@ send themselves.
 import json
 import os
 import re
+import socket
+import threading
 import traceback
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from flask import Flask, render_template, request, send_file
 
+import ai_queue
+import resume_loader
+import setup_wizard
+import waiting
 from resume_loader import (
-    load_master_resume, load_style_references, RESUME_ROOT, EMPLOYMENT_META,
-    CONTACT, INTERESTS, INTERESTS_SECTION_TITLE,
+    load_master_resume, load_style_references, RESUME_ROOT,
     get_master_skills, get_education_certifications, get_master_bullets_by_employer,
-    save_learned_facts, USING_SAMPLE_DATA,
+    save_learned_facts,
 )
 from job_fetcher import fetch_job_posting
 from web_research import research_team, RESEARCH_NOT_INCLUDED
@@ -53,22 +60,54 @@ from llm_client import (
 )
 from pdf_builder import build_resume_pdf
 from resume_screener import screen_resume, final_check
-from recruiter_lookup import linkedin_search_links, hunter_company_contacts, hunter_find_email
+from recruiter_lookup import linkedin_search_links
+from waiting import keeps_connection, shows_waiting_page
 
 app = Flask(__name__)
+app.register_blueprint(setup_wizard.bp)
+app.register_blueprint(waiting.bp)
+app.config.update(MAX_CONTENT_LENGTH=100_000_000, MAX_FORM_MEMORY_SIZE=20_000_000)
+
+# 127.0.0.1 = this computer only. There is no login, so setting HOST=0.0.0.0
+# lets anyone on your network open the dashboard and read your resume.
+HOST = os.environ.get("HOST") or "127.0.0.1"
+
+
+@app.before_request
+def _only_this_app():
+    """Other websites open in the same browser can send requests to 127.0.0.1.
+    Without this, one could read the person's resume or put its own text in
+    front of their Claude Code."""
+    if HOST == "127.0.0.1" and urlsplit(f"//{request.host}").hostname not in ("127.0.0.1", "localhost"):
+        return "Open the dashboard at http://127.0.0.1", 403
+    origin = request.headers.get("Origin")
+    if request.method == "POST" and origin and urlsplit(origin).netloc != request.host:
+        return "Requests from other websites aren't allowed.", 403
 
 
 @app.context_processor
-def _sample_flag():
-    """Lets the home page say so while the app is running on the sample resume."""
-    return {"using_sample": USING_SAMPLE_DATA}
+def _setup_flags():
+    """Lets the home page point to setup while something is missing."""
+    return {"using_sample": resume_loader.USING_SAMPLE_DATA, "claude": ai_queue.state()}
 
 
 CURRENT_YEAR = str(datetime.now().year)
-# role_key (not "employer") is used wherever a unique per-role identifier is
-# needed -- two EMPLOYMENT_META entries can share one employer name
-# (two stints at the same company), so the plain employer name can't double as a dict/JSON key without the two colliding.
-ROLE_KEYS = [m["role_key"] for m in EMPLOYMENT_META]
+
+
+def refresh_profile():
+    """Loads the person's resume into this module, and again after setup saves
+    a new one. role_key (not "employer") is the unique name for a job, because
+    two stints at one company share the same employer name."""
+    global CONTACT, EMPLOYMENT_META, INTERESTS, INTERESTS_SECTION_TITLE, ROLE_KEYS, META_BY_ROLE
+    resume_loader.load_profile()
+    CONTACT, EMPLOYMENT_META = resume_loader.CONTACT, resume_loader.EMPLOYMENT_META
+    INTERESTS, INTERESTS_SECTION_TITLE = resume_loader.INTERESTS, resume_loader.INTERESTS_SECTION_TITLE
+    ROLE_KEYS = [m["role_key"] for m in EMPLOYMENT_META]
+    META_BY_ROLE = {m["role_key"]: m for m in EMPLOYMENT_META}
+
+
+refresh_profile()
+setup_wizard.on_saved = refresh_profile
 
 
 def _safe_folder_name(name: str) -> str:
@@ -92,7 +131,7 @@ def _resume_filename() -> str:
 
 
 def _ensure_languages_included(skills: list, master_skills: list) -> list:
-    """Code-level backstop for the prompt's Languages hard-rule -- Gemini is
+    """Code-level backstop for the prompt's Languages hard-rule -- the model is
     told the Languages grouping is never optional, but style constraints
     aren't always followed perfectly (same rationale as NO_EM_DASH_RULE's
     _strip_em_dashes backstop in llm_client.py), so append it here if it's
@@ -165,9 +204,6 @@ def _norm(s: str) -> str:
 # used exactly as the candidate left it; anything else goes through the
 # Problem -> Action -> Result formatter.
 LABELED_BULLET_RE = re.compile(r"^[A-Z][^:\n]{1,60}:\s+\S")
-
-META_BY_ROLE = {m["role_key"]: m for m in EMPLOYMENT_META}
-
 
 def _checklist_with_drafts(master_resume: str, job_fields: dict, master_skills: list) -> tuple:
     """Coverage map for the review checklist, plus drafted bullet options for
@@ -250,6 +286,7 @@ def index():
 
 
 @app.route("/analyze", methods=["POST"])
+@shows_waiting_page
 def analyze():
     job_url = request.form.get("job_url", "").strip()
     pasted_text = request.form.get("job_text", "").strip()
@@ -300,11 +337,9 @@ def analyze():
         master_resume = load_master_resume()
         master_skills = get_master_skills()
 
-        # Steps 2-4 are independent network calls, so they run at the same
-        # time instead of one after another:
-        # 2. Team/company research (Gemini + Google Search grounding), shown on
-        #    the review page only -- see web_research.py's docstring for why the
-        #    scoring and drafting prompts get RESEARCH_NOT_INCLUDED instead.
+        # Steps 2-4 don't depend on each other, so they're asked together:
+        # 2. Team/company research, shown on the review page only -- see
+        #    web_research.py for why scoring and drafting don't get it.
         # 3. Fit score + honest gaps ONLY -- no resume drafting yet. The
         #    expensive drafting call only fires on "Generate Document".
         # 4. Responsibilities checklist with drafted bullet options.
@@ -354,6 +389,7 @@ def analyze():
 
 
 @app.route("/generate", methods=["POST"])
+@shows_waiting_page
 def generate():
     """Drafts summary/bullets/skills, then hands back the ENTIRE resume as
     editable fields. Nothing is written to disk at this stage."""
@@ -515,7 +551,7 @@ def generate():
         # Safety net for the completeness rule: pad any employer below the
         # 4-bullet floor using its real fallback bullets. Critically, the
         # floor for THIS padding step is capped at how many distinct real
-        # facts the fallback list even has for that employer -- if Gemini
+        # facts the fallback list even has for that employer -- if the model
         # already wrote as many bullets as the fallback contains (just in its
         # own words), padding further would add a fact that's already covered
         # under different phrasing, not a genuinely new one (3 real facts
@@ -556,7 +592,7 @@ def generate():
             for meta in EMPLOYMENT_META
         ]
 
-        # Education isn't part of Gemini's drafted output -- it's rendered
+        # Education isn't part of the drafted output -- it's rendered
         # directly -- so a newly-learned certification fact needs folding in
         # here explicitly for THIS draft too, not just future ones.
         education = get_education_certifications()
@@ -701,6 +737,7 @@ def generate_pdf():
 
 
 @app.route("/recheck_fit", methods=["POST"])
+@keeps_connection
 def recheck_fit():
     """Backs the "Re-check Fit" button on edit.html: re-scores the CURRENT
     draft (as it stands in the editor right now, edits and all) against the
@@ -726,6 +763,7 @@ def recheck_fit():
 
 
 @app.route("/edit_section", methods=["POST"])
+@keeps_connection
 def edit_section():
     """Backs the per-section prompt box on edit.html: applies the
     candidate's natural-language instruction (remove a bullet, reword one,
@@ -791,6 +829,7 @@ def edit_section():
 
 
 @app.route("/suggest_options", methods=["POST"])
+@keeps_connection
 def suggest_options():
     """Backs the review checklist's drafted bullets on demand: when the
     candidate ticks a covered item to clarify it, switches an item's role, or
@@ -819,14 +858,13 @@ def suggest_options():
 
 
 @app.route("/recruiter_outreach", methods=["POST"])
+@keeps_connection
 def recruiter_outreach():
     """Backs the "Reach the recruiter" card edit.html shows after Generate
-    PDF: who to contact (LinkedIn search links + Hunter's records, see
-    recruiter_lookup.py for why names never come from the LLM) and a short
-    note grounded in the draft that was just saved. Fetched by the page
-    after it loads, so a slow or failed lookup never holds up the PDF.
-    Each part fails on its own -- a Gemini error still returns the links
-    and the Hunter result. Read-only apart from Hunter's response cache."""
+    PDF: LinkedIn search links (see recruiter_lookup.py for why names never
+    come from the AI) and a short note grounded in the draft that was just
+    saved. Fetched by the page after it loads, so it never holds up the PDF.
+    If the note fails, the links still come back. Read-only."""
     company = request.form.get("company", "")
     role_title = request.form.get("role_title", "")
     state = _read_draft_state()
@@ -849,20 +887,7 @@ def recruiter_outreach():
         "outreach_error": outreach_error,
         "links": linkedin_search_links(company, outreach.get("function_keyword", ""),
                                        outreach.get("hiring_manager_title", "")),
-        "hunter": hunter_company_contacts(company),
     }
-
-
-@app.route("/find_email", methods=["POST"])
-def find_email():
-    """Looks up one person's address with Hunter's Email Finder, for the name
-    the candidate typed into the "Reach the recruiter" card."""
-    first = request.form.get("first_name", "").strip()
-    last = request.form.get("last_name", "").strip()
-    if not (first and last):
-        return {"error": "Type their first and last name first."}, 400
-    return hunter_find_email(request.form.get("domain", "").strip(),
-                             request.form.get("company", "").strip(), first, last)
 
 
 @app.route("/download")
@@ -878,11 +903,22 @@ def download():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT") or 5010)
-    # 127.0.0.1 = this computer only. There is no login, so setting HOST=0.0.0.0
-    # lets anyone on your network open the dashboard and read your resume.
-    host = os.environ.get("HOST") or "127.0.0.1"
     # Debug mode exposes Werkzeug's interactive debugger, which can run code
     # from the browser. Leave it off unless you're working on the app itself.
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
-    print(f"Resume Dashboard: open http://127.0.0.1:{port} in your browser. Ctrl+C stops it.", flush=True)
-    app.run(host=host, port=port, debug=debug_mode)
+    home = f"http://127.0.0.1:{port}"
+    url = home + ("/setup" if setup_wizard.needs_setup() else "/")
+    with socket.socket() as s:
+        s.settimeout(1)  # some systems never answer for a free port
+        in_use = s.connect_ex(("127.0.0.1", port)) == 0
+    if in_use:  # usually a second double-click
+        print(f"Something is already running at {home}. If it isn't the dashboard, set another PORT in .env.", flush=True)
+        if not os.environ.get("NO_BROWSER"):
+            webbrowser.open(url)
+        raise SystemExit
+    if not debug_mode or os.environ.get("WERKZEUG_RUN_MAIN"):
+        ai_queue.reset(home)
+    print(f"Resume Dashboard: open {url} in your browser. Ctrl+C stops it.", flush=True)
+    if not os.environ.get("NO_BROWSER"):
+        threading.Timer(1.5, webbrowser.open, [url]).start()
+    app.run(host=HOST, port=port, debug=debug_mode)

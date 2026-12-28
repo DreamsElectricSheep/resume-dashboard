@@ -3,26 +3,32 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
 _tmp = tempfile.TemporaryDirectory()
-os.environ.update(RESUME_ROOT=_tmp.name, GEMINI_API_KEY="", LLM_BASE_URL="", HUNTER_API_KEY="")
+os.environ.update(RESUME_ROOT=_tmp.name, NO_BROWSER="1")
 
+import ai_queue
 import app as dashboard
 import llm_client
 import pdf_builder
 import resume_loader
+import waiting
+import web_research
 from web_research import TeamResearch
+
+waiting.QUICK_SECONDS = 30  # canned replies are fast, so no waiting page
+ai_queue.WORK = Path(_tmp.name) / "ai_work"
 
 FIELDS = {"company": "Example Co", "team": None, "role_title": "Product Manager",
           "minimum_requirements": ["SQL"], "preferred_qualifications": [], "responsibilities": ["Run A/B tests"]}
 FIT = {"overall_pct": 80, "dimensions": [], "gaps": [{"text": "Minimum requirement: SQL", "section": "skills"}]}
 
 
-def fake_call_json(prompt, model, temperature=0.3, max_attempts=3):
+def fake_call_json(prompt, max_attempts=3):
     if prompt.startswith("Extract structured fields"):
         return dict(FIELDS)
     if prompt.startswith("Score how well"):
@@ -71,38 +77,65 @@ class SmokeTest(unittest.TestCase):
             self.assertTrue(resume_loader.MASTER_BULLETS_BY_EMPLOYER.get(m["role_key"]), m["role_key"])
 
 
-class ProviderTest(unittest.TestCase):
-    """The LLM_BASE_URL path, against a stand-in server on this computer."""
-    def test_openai_compatible(self):
-        seen = {}
+class ClaudeCodeTest(unittest.TestCase):
+    """The hand-off between the app and Claude Code, with this test playing Claude Code."""
+    def answer_next(self, *answers):
+        """Answers one request; every answer but the last is one ai_queue should refuse."""
+        def work():
+            while not ai_queue._open_requests():
+                time.sleep(0.02)
+            request = ai_queue._open_requests()[0]
+            self.request_text = request.read_text(encoding="utf-8")
+            rid = request.name.split(".")[0]
+            for a in answers:
+                (ai_queue.WORK / f"{rid}.answer.json").write_text(a, encoding="utf-8")
+                self.codes.append(ai_queue.main(["done", rid]))
+        self.codes = []
+        for p in (mock.patch.object(ai_queue, "NEXT_REQUEST_SECONDS", 0), mock.patch("builtins.print")):
+            p.start()
+            self.addCleanup(p.stop)
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        self.addCleanup(t.join, 5)
+        return t
 
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                seen.update(path=self.path, auth=self.headers.get("Authorization"),
-                            body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-                reply = json.dumps({"choices": [{"finish_reason": "stop", "message": {
-                    "content": "<think>hmm</think>```json\n{\"company\": \"Example Co\"}\n```"}}]}).encode()
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(reply)))
-                self.end_headers()
-                self.wfile.write(reply)
+    def test_round_trip(self):
+        t = self.answer_next('{"company": oops}', '{"company": "Caf\u00e9 Co"}')
+        self.assertEqual(llm_client.extract_job_posting("a posting"), {"company": "Caf\u00e9 Co"})
+        t.join(5)
+        self.assertEqual(self.codes, [1, 0])  # the broken answer was sent back
+        self.assertIn("a posting", self.request_text)
+        self.assertEqual(list(ai_queue.WORK.glob("*.json")) + list(ai_queue.WORK.glob("*.md")), [])
 
-            def log_message(self, *args):
-                pass
+    def test_state(self):
+        ai_queue.reset("http://127.0.0.1:1")
+        self.assertEqual(ai_queue.state(), "away")
+        ai_queue._touch("waiting")
+        self.assertEqual(ai_queue.state(), "ready")
 
-        server = HTTPServer(("127.0.0.1", 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        with mock.patch.multiple(llm_client, LLM_BASE_URL=f"http://127.0.0.1:{server.server_port}/v1",
-                                 LLM_MODEL="test-model", LLM_API_KEY="k"):
-            self.assertEqual(llm_client.extract_job_posting("a posting"), {"company": "Example Co"})
-        self.assertEqual((seen["path"], seen["auth"], seen["body"]["model"]),
-                         ("/v1/chat/completions", "Bearer k", "test-model"))
+    def test_waiting_page(self):
+        client = dashboard.app.test_client()
+        with mock.patch.object(waiting, "QUICK_SECONDS", 0.05), \
+             mock.patch.object(llm_client, "_call_json", lambda *a, **k: time.sleep(0.5) or {}):
+            r = client.post("/analyze", data={"job_text": "x"})
+            self.assertEqual(r.status_code, 303)
+            self.assertIn("Claude Code is working", client.get(r.location).get_data(as_text=True))
+            while not client.get(r.location + "/status").get_json()["done"]:
+                time.sleep(0.05)
+            self.assertIn("no job requirements were found", client.get(r.location).get_data(as_text=True))
+            # The small JSON calls hold the line open instead.
+            r = client.post("/suggest_options", data={"role_key": dashboard.ROLE_KEYS[0], "requirement": "x"})
+            self.assertEqual(r.get_json(), {"options": []})
+        self.assertEqual(client.get("/working/unknown").location, "/")
 
-    def test_nothing_set_up(self):
-        with self.assertRaisesRegex(RuntimeError, "No AI is set up"):
-            llm_client._call("hi", "any")
+    def test_research_needs_sources(self):
+        reply = {"statements": [{"text": "No link", "sources": []},
+                                {"text": "Bad link", "sources": [{"title": "x", "url": "javascript:alert(1)"}]},
+                                {"text": "Launched it", "sources": [{"title": "Blog", "url": "https://example.com/a"}]}]}
+        with mock.patch.object(llm_client, "_call_json", lambda *a: reply):
+            self.assertEqual([s["text"] for s in web_research.research_team("Example Co", None).statements], ["Launched it"])
+        with mock.patch.object(llm_client, "_call_json", lambda *a: {"statements": [], "note": "Nothing found."}):
+            self.assertEqual(web_research.research_team("Example Co", None).unavailable_reason, "Nothing found.")
 
 
 if __name__ == "__main__":
