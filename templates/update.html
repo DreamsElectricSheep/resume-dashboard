@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Update</title>
+  {% include "_simple_style.html" %}
+</head>
+<body>
+  <h1>Update Resume Dashboard</h1>
+  {% if status.state in ("working", "restarting") %}
+    <progress aria-label="Updating"></progress>
+    <p role="status" id="now">Downloading and testing the new version. This can take a minute or two.</p>
+    <script>
+      (function () {
+        var from = {{ installed }}, tries = 0;
+        function poll() {
+          fetch('/update/status').then(function (r) { return r.json(); }).then(function (d) {
+            if (d.state === 'idle' || d.state === 'failed' || d.state === 'merge') { location.replace('/update'); return; }
+            if (d.state === 'restarting') document.getElementById('now').textContent = 'Restarting the dashboard';
+            setTimeout(poll, 1500);
+          }).catch(function () {
+            if (++tries > 40) document.getElementById('now').textContent = "The dashboard hasn't come back. Close its windows and start it again the way you usually do.";
+            setTimeout(poll, 1500);
+          });
+        }
+        poll();
+      })();
+    </script>
+  {% elif status.state == "merge" %}
+    <div class="note"><strong>Look at the Claude Code window.</strong> You've changed the dashboard yourself, so Claude Code will add the update around your changes. It tells you its plan there first.</div>
+    <p class="hint">Files you changed: {{ status.message }}</p>
+    <p><a href="/">Home</a></p>
+  {% else %}
+    {% if status.state == "failed" %}<div class="note">{{ status.message }}</div>{% endif %}
+    {% if update %}
+      <p>You have version {{ installed }}. Version {{ update.version }} is ready.</p>
+      {% if update.notes %}<p><strong>What's new:</strong> {{ update.notes }}</p>{% endif %}
+      <p>Your resumes, saved facts, settings, and PDFs stay as they are. The new version is tested before it's used, and if anything goes wrong you keep the one you have.</p>
+      <form method="POST" action="/update"><button type="submit">Update now</button></form>
+    {% else %}
+      <p>You have version {{ installed }}. There's nothing newer right now.</p>
+      <p class="hint">If you just updated, close the Claude Code window and start the dashboard again when it suits you, so Claude Code picks up its new instructions too.</p>
+    {% endif %}
+    <p><a href="/">Home</a></p>
+  {% endif %}
+</body>
+</html>

@@ -256,7 +256,7 @@
   {% if instruction_notes %}
     <div class="notes-banner">⚠ Couldn't act on part of your instructions: {{ instruction_notes }}</div>
   {% endif %}
-  {% if just_saved %}
+  {% if just_saved and prefs.recruiter %}
     <div class="card outreach-card" id="outreachCard">
       <h2>Reach the recruiter directly</h2>
       <div class="outreach-intro">After you apply through the portal, send one short note to the person who'll actually read it. Three lines, no attachments.</div>
@@ -287,6 +287,7 @@
   {% endif %}
   {{ fact_box(gaps_by_section.get('general'), '', '', general_picker_options) }}
 
+  <p class="hint">{% if hidden_sections %}Your PDF leaves out: {{ hidden_sections | join(', ') }}. {% endif %}<a href="/setup/style">Change how your resume looks</a></p>
   <form method="POST" action="/generate-pdf">
     <input type="hidden" name="company" value="{{ company }}">
     <input type="hidden" name="team" value="{{ team or '' }}">
@@ -648,5 +649,6 @@
       setInterval(render, 2000);
     })();
   </script>
+  {% include "_footer.html" %}
 </body>
 </html>

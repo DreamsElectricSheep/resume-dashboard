@@ -165,6 +165,7 @@
     </div>
     {% endif %}
 
+    {% if prefs.research %}
     <div class="card">
       <h2>Team research brief</h2>
       {% if research.unavailable_reason %}
@@ -180,6 +181,7 @@
       <label class="notes-label" for="notes_brief">Notes on the research brief above (optional)</label>
       <textarea class="notes" name="notes_brief" placeholder="e.g. Reference this specific initiative in the summary."></textarea>
     </div>
+    {% endif %}
 
     <div class="card">
       <h2>Extracted job posting fields</h2>
@@ -356,5 +358,6 @@
       }
     });
   </script>
+  {% include "_footer.html" %}
 </body>
 </html>

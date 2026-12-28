@@ -16,6 +16,7 @@ import json
 import re
 
 import ai_queue
+import preferences
 # Em dashes are a well-known LLM writing tell -- recruiters and ATS-adjacent
 # screening tools flag them as a signal that a resume/cover-letter was
 # AI-generated. Every prompt that produces prose the candidate might actually
@@ -412,7 +413,7 @@ CANDIDATE'S EXPLICIT INSTRUCTIONS FOR THIS DRAFT:
 ---
 {instructions_block}
 ---
-
+{preferences.prompt_block()}
 HARD RULE: every fact in your drafted resume (employer names, dates, skills, achievements,
 metrics) must either already appear in the MASTER RESUME, or be explicitly asserted by the
 candidate in their instructions above. You may reorder bullets, rewrite phrasing to emphasize
@@ -588,7 +589,7 @@ def screen_resume_draft(job_fields: dict, state: dict, caps: dict, issues: dict,
     verifies what comes back -- this only cuts, merges, reorders and
     tightens, and every bullet it returns names the draft bullets it came
     from, so resume_screener.py can check each one against its own sources.
-    The two-page limit is enforced there in code. Returns tailored_summary,
+    The page limit is enforced there in code. Returns tailored_summary,
     experience_bullets as role_key -> [{"bullet", "from": [1-based draft
     bullet numbers]}], and "changes", a plain-English list for the edit
     page."""
@@ -605,9 +606,10 @@ def screen_resume_draft(job_fields: dict, state: dict, caps: dict, issues: dict,
     ) or "(no requirements extracted)"
     terms = "\n".join(f"- {t['item']}: {', '.join(t['terms'])}" for t in posting_terms if t.get("terms")) or "(none)"
 
+    limit = preferences.max_pages()
     found = []
-    if issues.get("pages", 0) > 2:
-        found.append(f"- The resume is {issues['pages']} pages. It must be 2 at most.")
+    if issues.get("pages", 0) > limit:
+        found.append(f"- The resume is {issues['pages']} page(s). It must be {limit} at most.")
     for o in issues.get("over_cap", []):
         found.append(f"- {o['employer']} has {o['count']} bullets; the limit for that job is {o['cap']}.")
     for d in issues.get("duplicates", []):
@@ -627,7 +629,7 @@ below is about to go out. Screen it and return the version you would send.
 {JARGON_TRANSLATION_RULE}
 
 WHAT A STRONG RESUME HERE LOOKS LIKE:
-- Two pages at most. Every line earns its place for THIS posting.
+- {'One page' if limit == 1 else 'Two pages'} at most. Every line earns its place for THIS posting.
 - No two bullets tell the same story. Bullets that describe the same work, the same metric, or the
   same activity in different words are duplicates even when the wording differs: merge them into ONE
   bullet that keeps every distinct fact from both, or keep the stronger one.
@@ -661,7 +663,7 @@ HARD RULES:
   attached to the exact thing it counted.
 - Keep every ROLE, using its role key exactly as given, with at least 2 bullets each.
 - Tighten the summary to 3 sentences at most if it runs long, from facts already in the draft.
-{correction}
+{preferences.prompt_block()}{correction}
 
 PROBLEMS CODE FOUND IN THIS DRAFT (fix every one):
 {found_block}

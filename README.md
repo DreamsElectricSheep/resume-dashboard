@@ -15,15 +15,16 @@ Set up Resume Dashboard on this computer for me: https://github.com/DreamsElectr
 It scores job postings against my resume and drafts a tailored PDF. You do its AI work in this session, so it needs no API keys. I may not be technical, so do the work yourself, explain things simply, and ask me one question at a time.
 
 1. Check that Python 3.10 or newer is installed. If it isn't, ask me before installing it.
-2. Clone the repo into a folder called resume-dashboard in my home folder. If git isn't installed, download and unzip https://github.com/DreamsElectricSheep/resume-dashboard/archive/refs/heads/main.zip instead. Work from inside that folder, and read AGENTS.md.
+2. Clone the repo into a folder called resume-dashboard in my home folder. If git isn't installed, don't install it. Use curl to download https://github.com/DreamsElectricSheep/resume-dashboard/archive/refs/heads/main.zip and unzip it instead. Work from inside that folder, and read AGENTS.md.
 3. Install it: run "start_dashboard.bat install" on Windows, or "sh start_dashboard.sh install" on Mac or Linux.
 4. Read .claude/skills/dashboard/SKILL.md and follow it. It starts the dashboard and tells you how to answer its requests. Keep doing that until I say stop. If I have to approve the same commands over and over, tell me how to allow them for this folder. If port 5010 is taken, copy .env.example to .env and change PORT.
 5. Tell me to open the setup page (http://127.0.0.1:5010/setup) and add every resume I have: old ones and versions for different jobs, as Word, PDF, or text files. If I don't know where they are, offer to look, and ask which folders you may search.
 6. While I use the setup page, answer its requests. It combines my resumes into one master resume, and I check it before it's saved. Use only what my resumes say. Never invent or improve a fact.
-7. When it's saved, ask me for a job posting to paste into the dashboard, and help me through Check Fit & Gaps, Generate Document, and Generate PDF. Fix any error you see.
-8. Finish by telling me where my PDFs are, and how to start it next time: open the resume-dashboard folder, double-click start_dashboard.bat (Windows) or start_dashboard.command (Mac), and keep the Claude Code window open.
+7. Next, the setup page asks how I want my dashboard: the jobs I'm after, how my resume looks and sounds, and what the dashboard does. If I describe a change of my own, tell me your plan, and build it once I say yes. My changes stay on this computer.
+8. When that's done, ask me for a job posting to paste into the dashboard, and help me through Check Fit & Gaps, Generate Document, and Generate PDF. Fix any error you see.
+9. Finish by telling me where my PDFs are, and how to start it next time: open the resume-dashboard folder, double-click start_dashboard.bat (Windows) or start_dashboard.command (Mac), and keep the Claude Code window open.
 
-My resumes and personal_data.py are private. Keep them on this computer and never commit or upload them.
+My resumes, personal_data.py, and preferences.json are private. Keep them on this computer and never commit or upload them.
 ```
 
 ## Or set it up yourself
@@ -36,12 +37,15 @@ You need:
 1. Click **Code > Download ZIP** above and unzip it, or clone the repo.
 2. Start it. The first time, it installs what it needs.
    - Windows: double-click `start_dashboard.bat`
-   - Mac: double-click `start_dashboard.command`. If your Mac blocks it, open Terminal
-     in the folder and run `sh start_dashboard.sh`
+   - Mac: double-click `start_dashboard.command`. The first time, your Mac will say it can't
+     check the file, because this free project isn't registered with Apple. If you're
+     happy to run it, open **System Settings > Privacy & Security**, scroll down, and click
+     **Open Anyway**. You only do this once. Setting it up with the text above avoids this step
    - Linux: run `sh start_dashboard.sh`
 3. Two things open: the dashboard in your browser, and Claude Code in a window. If Claude Code
    asks whether you trust the folder, say yes.
-4. Follow the setup pages in the browser.
+4. Follow the setup pages in the browser. They build your master resume, then ask how you
+   want your dashboard.
 
 Keep the Claude Code window open while you use the dashboard. It does the reading and
 writing. If you already have Claude Code open in this folder, type `/dashboard` instead.
@@ -67,7 +71,7 @@ explains each part.
    looks up recent news about the team. Tick anything you've done that your resume
    doesn't show yet.
 2. **Generate Document** drafts the resume. A second pass merges repeated bullets,
-   trims it to two pages, and checks rewritten bullets against the originals.
+   trims it to the length you chose, and checks rewritten bullets against the originals.
 3. **Generate PDF** saves whatever is on the page to
    `Resume/<year>/<company>/<role>/` in your home folder. It also drafts a short note
    to the recruiter, with LinkedIn searches to find them.
@@ -79,19 +83,39 @@ line before you send it.
 Behind the scenes, the dashboard leaves each piece of work in the `ai_work` folder, and
 the `/dashboard` command tells Claude Code to pick it up and answer it.
 
-## Change it
+## Make it yours
 
-Ask Claude Code for what you want, for example "add a cover letter page" or "make the PDF
-one column narrower". [AGENTS.md](AGENTS.md) tells it how the app is put together, how
-to test it, and which files hold your private data.
+Setup asks how you want your dashboard. Everything is optional, and you can change it later
+with **Make it yours** on the home page:
+
+- the kinds of jobs you want, how your resume should sound, and rules it should always follow
+- resume style, heading color, one or two pages, paper size, and which sections show
+- whether it looks up team news and drafts recruiter notes
+
+Want something else? Describe it there, or tell Claude Code, for example "add a cover letter
+page". It tells you its plan, asks before it changes anything, and keeps a copy of each file it
+changes in `before_my_changes`. Your changes stay on your computer.
+[AGENTS.md](AGENTS.md) tells Claude Code how the app is put together and how to test it.
+
+## Updates and problems
+
+- **Updates:** when a new version is out, the dashboard shows a link. One click downloads it, tests
+  it, and restarts. You don't need a GitHub account. Your resumes, settings, and PDFs stay as they
+  are, and if the update fails you keep the version you have. If you've changed the app yourself,
+  Claude Code fits the update around your changes.
+- **Problems:** if something breaks, the dashboard writes a report for you. You can read it, then
+  send it with one click, or copy it. There's also a **Report a problem** link at the bottom of most pages.
 
 ## Your data
 
-- Your master resume, saved facts, and PDFs stay on your computer and are ignored by git.
+- Your master resume, saved facts, preferences, and PDFs stay on your computer and are ignored by git.
 - Claude Code reads your resumes and job postings to do the work, so they go to Anthropic
   under [the terms of your Claude plan](https://code.claude.com/docs/en/data-usage). Claude Code
   also keeps its own record of the session on your computer.
 - The dashboard never sees your Claude sign-in.
+- It contacts GitHub when it starts and twice a day, to see if there's a new version.
+- A problem report goes only when you click Send. It has the error, the app version, and your type of
+  computer, not your resumes, job postings, or contact details.
 - There is no login. The dashboard only accepts connections from your own computer
   unless you set `HOST=0.0.0.0` in `.env`, which lets anyone on your network open it.
 
@@ -103,6 +127,7 @@ All optional. Copy `.env.example` to `.env` to change them.
 |---|---|
 | `RESUME_ROOT` | Folder for finished PDFs. Default: `Resume` in your home folder |
 | `PORT` | Default: `5010` |
+| `UPDATE_CHECK` | `off` stops the check for new versions |
 
 To use a different Claude model, type `/model` in Claude Code.
 

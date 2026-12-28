@@ -6,6 +6,10 @@ personal_data.py
 learned_facts*.json
 master_draft.json
 ai_work/
+preferences.json
+before_my_changes/
+before_update/
+update_files/
 .claude/settings.local.json
 Resume/
 *.pdf

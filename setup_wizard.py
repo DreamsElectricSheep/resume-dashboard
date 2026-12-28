@@ -28,10 +28,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from flask import Blueprint, redirect, render_template, request
+from flask import Blueprint, redirect, render_template, request, send_file
 
 import ai_queue
 import llm_client
+import pdf_builder
+import preferences
+import problem_report
 import resume_loader
 from waiting import shows_waiting_page
 
@@ -340,6 +343,7 @@ def _run_build(texts: list[tuple[str, str]], include_current: bool, problems: li
         with _lock:
             _build.update(status="done", step="Done", done=_build["total"])
     except Exception as e:
+        problem_report.note(e, "building the master resume")
         with _lock:
             _build.update(status="error", error=str(e))
 
@@ -538,6 +542,7 @@ def save_review():
             done = {b["index"] for b in made}
             message = "Your notes were turned into bullets, at the end of each job. Check them, then save." if made else ""
         except Exception as e:
+            problem_report.note(e)
             done, error = set(), f"Your notes couldn't be turned into bullets ({e}). Nothing was lost. "
         left = [n for n in notes if n["index"] not in done]
         for n in left:
@@ -554,9 +559,36 @@ def save_review():
     write_profile(draft)
     DRAFT_PATH.unlink(missing_ok=True)
     on_saved()
-    return redirect("/setup/done")
+    return redirect("/setup/style?first=1")
+
+
+@bp.route("/setup/style", methods=["GET", "POST"])
+def style():
+    if request.method == "GET":
+        return _page("style", p=preferences.load(), choices=preferences.CHOICES, sections=preferences.SECTIONS,
+                     first=request.args.get("first"))
+    preferences.save(preferences.from_form(request.form))
+    wish = request.form.get("wish", "").strip()[:5000]
+    if wish:
+        ai_queue.leave_change(wish)
+    return redirect("/setup/done?change=1" if wish else "/setup/done")
+
+
+@bp.route("/setup/style/preview", methods=["POST"])
+def preview():
+    """The master resume in the chosen style. Not saved in the resume folder."""
+    rl = resume_loader
+    bullets = rl.get_master_bullets_by_employer()
+    state = {"contact": rl.CONTACT, "summary": "Your summary goes here. It's written fresh for each job posting, using only what's in your master resume.",
+             "experience": [{**{k: m[k] for k in ("employer", "title", "dates")}, "bullets": bullets.get(m["role_key"], [])[:4]}
+                            for m in rl.EMPLOYMENT_META],
+             "skills": rl.get_master_skills()[:4], "education": rl.get_education_certifications(),
+             "interests_title": rl.INTERESTS_SECTION_TITLE, "interests": list(rl.INTERESTS)[:3]}
+    ai_queue.WORK.mkdir(exist_ok=True)
+    path = pdf_builder.build_resume_pdf(state, ai_queue.WORK / "preview.pdf", preferences.from_form(request.form))
+    return send_file(io.BytesIO(path.read_bytes()), mimetype="application/pdf", download_name="preview.pdf")
 
 
 @bp.route("/setup/done")
 def done():
-    return _page("done")
+    return _page("done", change=request.args.get("change"))

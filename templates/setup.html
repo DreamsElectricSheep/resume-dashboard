@@ -14,7 +14,7 @@
     label { display: block; font-weight: 600; font-size: 0.9rem; margin: 14px 0 6px; }
     label.pick { font-weight: 400; display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; }
     label.pick input { margin-top: 5px; }
-    input[type=text], textarea { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #bbb; border-radius: 6px; font: inherit; font-size: 0.92rem; }
+    input[type=text], select, textarea { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #bbb; border-radius: 6px; font: inherit; font-size: 0.92rem; }
     textarea { resize: vertical; min-height: 90px; }
     .hint { font-size: 0.85rem; color: #595959; margin: 6px 0; }
     .note, .error, .ok { border-radius: 6px; padding: 10px 14px; margin: 10px 0; font-size: 0.9rem; }
@@ -40,7 +40,8 @@
     <li class="{{ 'on' if step == 'claude' }}">1. Connect Claude Code</li>
     <li class="{{ 'on' if step in ('resumes', 'building') }}">2. Add your resumes</li>
     <li class="{{ 'on' if step == 'review' }}">3. Check your master resume</li>
-    <li class="{{ 'on' if step == 'done' }}">4. Done</li>
+    <li class="{{ 'on' if step == 'style' }}">4. Make it yours</li>
+    <li class="{{ 'on' if step == 'done' }}">5. Done</li>
   </ol>
   {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
   {% if message %}<div class="ok" role="status">{{ message }}</div>{% endif %}
@@ -192,14 +193,53 @@
     <button type="submit">Save my master resume</button>
   </form>
 
+  {% elif step == 'style' %}
+  {% macro pick(name, question) %}
+  <label for="{{ name }}">{{ question }}</label>
+  <select id="{{ name }}" name="{{ name }}">{% for v, text in choices[name].items() %}<option value="{{ v }}" {% if p[name] == v %}selected{% endif %}>{{ text }}</option>{% endfor %}</select>
+  {% endmacro %}
+  <p>{% if first %}Your master resume is saved. {% endif %}How do you want your dashboard? Everything here is optional, and you can change it any time.</p>
+  <form method="POST" action="/setup/style" id="styleForm">
+    <div class="card">
+      <h2>What you want</h2>
+      <label for="job_focus">What kinds of jobs are you looking for?</label>
+      <input type="text" id="job_focus" name="job_focus" value="{{ p.job_focus }}" placeholder="e.g. operations jobs at food companies, ideally remote">
+      {{ pick('voice', 'How should your resume sound?') }}
+      <label for="rules">Anything it should always or never do?</label>
+      <textarea id="rules" name="rules" rows="2" style="min-height: 50px" placeholder="e.g. Never use the word passionate. Always mention my food safety certification first.">{{ p.rules }}</textarea>
+    </div>
+    <div class="card">
+      <h2>How your resume looks</h2>
+      <div class="row">
+        <div>{{ pick('look', 'Style') }}</div><div>{{ pick('color', 'Heading color') }}</div>
+        <div>{{ pick('pages', 'Length') }}</div><div>{{ pick('paper', 'Paper size') }}</div>
+        <div>{{ pick('order', 'What comes first?') }}</div>
+      </div>
+      <label>Sections to show</label>
+      {% for v, text in sections.items() %}<label class="pick"><input type="checkbox" name="sections" value="{{ v }}" {% if v in p.sections %}checked{% endif %}> {{ text }}</label>{% endfor %}
+      <p><button type="submit" class="small" formaction="/setup/style/preview" formtarget="_blank">See a preview</button></p>
+    </div>
+    <div class="card">
+      <h2>What the dashboard does</h2>
+      <label class="pick"><input type="checkbox" name="research" value="1" {% if p.research %}checked{% endif %}> Look up recent news about the team for each job</label>
+      <label class="pick"><input type="checkbox" name="recruiter" value="1" {% if p.recruiter %}checked{% endif %}> Draft a short note to the recruiter after each PDF</label>
+      <label for="wish">Want anything else changed? Describe it, and your Claude Code will build it</label>
+      <textarea id="wish" name="wish" rows="3" placeholder="e.g. Add a cover letter page. Make the dashboard dark blue."></textarea>
+      <div class="hint">Claude Code tells you its plan in its own window and asks before changing anything. Changes stay on this computer.</div>
+    </div>
+    <button type="submit">Save</button> {% if first %}<a href="/setup/done" style="margin-left: 14px">Skip, use the usual settings</a>{% endif %}
+  </form>
+
   {% else %}
+  {% if change %}<div class="note"><strong>Look at the Claude Code window.</strong> It has your change and will ask you about it there.{% if claude == 'away' %} It isn't connected right now: open it in the dashboard's folder and type <code>/dashboard</code>.{% endif %}</div>{% endif %}
   <div class="card">
     <h2>You're ready</h2>
     <p>Your master resume is saved on this computer. Finished PDFs go in <code>{{ resume_root }}</code>.</p>
     <p>To open the dashboard next time, double-click the same start file. Keep Claude Code open while you use it. To stop, close the windows it opened.</p>
     <p><a class="btn" href="/">Check a job posting</a></p>
-    <div class="hint">Found another old resume? <a href="/setup/resumes">Add it</a>.</div>
+    <div class="hint">Found another old resume? <a href="/setup/resumes">Add it</a>. Want it to look or work differently? <a href="/setup/style">Change it</a>.</div>
   </div>
   {% endif %}
+  {% include "_footer.html" %}
 </body>
 </html>

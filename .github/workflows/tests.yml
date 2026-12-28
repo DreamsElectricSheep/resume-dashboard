@@ -1,0 +1,37 @@
+name: Tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  install-and-test:
+    if: github.repository == 'DreamsElectricSheep/resume-dashboard'  # copies don't spend their owner's minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, ubuntu-latest, windows-latest]  # Apple chip Macs are often unavailable, which would hold up a release
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install (Mac, Linux)
+        if: runner.os != 'Windows'
+        run: sh start_dashboard.sh install && venv/bin/python -m unittest -v
+      - name: Install (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: call start_dashboard.bat install && venv\Scripts\python.exe -m unittest -v
+
+  # Publishes an update: when version.json on main has a new number, tag it. Dashboards download the tag.
+  release:
+    if: github.repository == 'DreamsElectricSheep/resume-dashboard' && github.ref == 'refs/heads/main'
+    needs: install-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          v="v$(python3 -c 'import json; print(int(json.load(open("version.json"))["version"]))')"
+          git ls-remote --exit-code --tags origin "$v" > /dev/null || { git tag "$v" && git push origin "$v"; }

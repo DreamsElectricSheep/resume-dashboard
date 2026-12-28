@@ -25,6 +25,13 @@ anywhere -- every output is a file on disk for a human to review, edit, and
 send themselves.
 """
 
+if __name__ == "__main__":
+    import os
+    import sys
+    if not os.environ.get("DASHBOARD_CHILD"):
+        import ai_queue
+        sys.exit(ai_queue.keep_running())
+
 import json
 import os
 import re
@@ -43,8 +50,11 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 from flask import Flask, render_template, request, send_file
 
 import ai_queue
+import preferences
+import problem_report
 import resume_loader
 import setup_wizard
+import updater
 import waiting
 from resume_loader import (
     load_master_resume, load_style_references, RESUME_ROOT,
@@ -52,7 +62,7 @@ from resume_loader import (
     save_learned_facts,
 )
 from job_fetcher import fetch_job_posting
-from web_research import research_team, RESEARCH_NOT_INCLUDED
+from web_research import research_team, TeamResearch, RESEARCH_NOT_INCLUDED
 from llm_client import (
     extract_job_posting, score_fit, draft_resume_content, apply_resume_edit,
     draft_recruiter_outreach, map_requirement_coverage, compose_checklist_bullets,
@@ -66,6 +76,8 @@ from waiting import keeps_connection, shows_waiting_page
 app = Flask(__name__)
 app.register_blueprint(setup_wizard.bp)
 app.register_blueprint(waiting.bp)
+app.register_blueprint(updater.bp)
+app.register_blueprint(problem_report.bp)
 app.config.update(MAX_CONTENT_LENGTH=100_000_000, MAX_FORM_MEMORY_SIZE=20_000_000)
 
 # 127.0.0.1 = this computer only. There is no login, so setting HOST=0.0.0.0
@@ -88,7 +100,15 @@ def _only_this_app():
 @app.context_processor
 def _setup_flags():
     """Lets the home page point to setup while something is missing."""
-    return {"using_sample": resume_loader.USING_SAMPLE_DATA, "claude": ai_queue.state()}
+    return {"using_sample": resume_loader.USING_SAMPLE_DATA, "claude": ai_queue.state(), "prefs": preferences.load(),
+            "update": updater.available,
+            "hidden_sections": [v for k, v in preferences.SECTIONS.items() if k not in preferences.load()["sections"]]}
+
+
+@app.errorhandler(500)
+def _crashed(e):
+    problem_report.note(getattr(e, "original_exception", None) or e)
+    return problem_report.crash_page(), 500
 
 
 CURRENT_YEAR = str(datetime.now().year)
@@ -344,7 +364,8 @@ def analyze():
         #    expensive drafting call only fires on "Generate Document".
         # 4. Responsibilities checklist with drafted bullet options.
         with ThreadPoolExecutor(max_workers=3) as pool:
-            research_future = pool.submit(research_team, company, team)
+            wanted = preferences.load()["research"]
+            research_future = pool.submit(research_team if wanted else (lambda *a: TeamResearch()), company, team)
             fit_future = pool.submit(score_fit, master_resume, job_fields, master_skills, ROLE_KEYS, brief)
             checklist_future = pool.submit(_checklist_with_drafts, master_resume, job_fields, master_skills)
             research = research_future.result()
@@ -381,6 +402,7 @@ def analyze():
         )
 
     except Exception as e:
+        problem_report.note(e)
         return render_template(
             "index.html",
             error=f"Something broke mid-pipeline: {e}",
@@ -635,6 +657,7 @@ def generate():
         )
 
     except Exception as e:
+        problem_report.note(e)
         # Also to the service log: the error page was the only record, and it's
         # gone once the tab is closed.
         traceback.print_exc()
@@ -729,6 +752,7 @@ def generate_pdf():
         )
 
     except Exception as e:
+        problem_report.note(e)
         return render_template(
             "index.html",
             error=f"Something broke while generating the PDF: {e}",
@@ -759,6 +783,7 @@ def recheck_fit():
         result = score_fit(draft_text, job_fields, master_skills, ROLE_KEYS, research_brief)
         return {"fit": result["fit_score"]}
     except Exception as e:
+        problem_report.note(e)
         return {"error": str(e)}, 500
 
 
@@ -825,6 +850,7 @@ def edit_section():
                 "note": result.get("note", ""),
                 "retired_count": retired_count}
     except Exception as e:
+        problem_report.note(e)
         return {"error": str(e)}, 500
 
 
@@ -854,6 +880,7 @@ def suggest_options():
         )
         return {"options": options[0] if options else []}
     except Exception as e:
+        problem_report.note(e)
         return {"error": str(e)}, 500
 
 
@@ -918,7 +945,12 @@ if __name__ == "__main__":
         raise SystemExit
     if not debug_mode or os.environ.get("WERKZEUG_RUN_MAIN"):
         ai_queue.reset(home)
+        ai_queue.restart_when_asked()
+        updater.start_checking()
     print(f"Resume Dashboard: open {url} in your browser. Ctrl+C stops it.", flush=True)
     if not os.environ.get("NO_BROWSER"):
         threading.Timer(1.5, webbrowser.open, [url]).start()
+    # Python looks up this computer's network name when a server starts. Nothing here needs it,
+    # and on a Mac it brings up "Allow Python to find devices on local networks?"
+    socket.getfqdn = lambda name="": name or "localhost"
     app.run(host=HOST, port=port, debug=debug_mode)

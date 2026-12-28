@@ -12,14 +12,20 @@ WSL2). Anywhere else, including Mac and Linux, the PDF uses Helvetica.
 import io
 from pathlib import Path
 
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import A4, letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
-from reportlab.lib.colors import black
+from reportlab.lib.colors import HexColor, black
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import SimpleDocTemplate, Paragraph, HRFlowable, KeepTogether
+
+import preferences
+
+_COLORS = {"black": black, "navy": HexColor("#1f3a5f"), "green": HexColor("#1f5135"),
+           "burgundy": HexColor("#6e1f2f")}
+_PAPER = {"letter": letter, "a4": A4}
 
 _FONT_DIR_CANDIDATES = [
     Path(r"C:\Windows\Fonts"),      # native Windows
@@ -77,19 +83,25 @@ def _labeled_bullet_html(text: str) -> str:
 
 _MARGINS = {"topMargin": 0.25 * inch, "bottomMargin": 0.25 * inch,
             "leftMargin": 0.4 * inch, "rightMargin": 0.4 * inch}
-# SimpleDocTemplate's frame pads 6pt on each side inside the margins.
-_FRAME_WIDTH = letter[0] - _MARGINS["leftMargin"] - _MARGINS["rightMargin"] - 12
 
 
-def _styles() -> dict:
+def _frame_width() -> float:
+    # SimpleDocTemplate's frame pads 6pt on each side inside the margins.
+    return _PAPER[preferences.load()["paper"]][0] - _MARGINS["leftMargin"] - _MARGINS["rightMargin"] - 12
+
+
+def _styles(prefs: dict | None = None) -> dict:
+    prefs = prefs or preferences.load()
+    color = _COLORS[prefs["color"]]
+    heading = TA_LEFT if prefs["look"] == "modern" else TA_CENTER
     return {
-        "name": ParagraphStyle("name", fontName=FONT_BOLD, fontSize=15,
-                                alignment=TA_CENTER, spaceAfter=2, textColor=black),
+        "name": ParagraphStyle("name", fontName=FONT_BOLD, fontSize=15, leading=18,
+                                alignment=heading, spaceAfter=2, textColor=color),
         "contact": ParagraphStyle("contact", fontName=FONT_NORMAL, fontSize=10,
-                                   alignment=TA_CENTER, spaceAfter=1, textColor=black),
+                                   alignment=heading, spaceAfter=1, textColor=black),
         "section": ParagraphStyle("section", fontName=FONT_BOLD, fontSize=12.5,
-                                   alignment=TA_CENTER, spaceBefore=6, spaceAfter=2,
-                                   textColor=black),
+                                   alignment=heading, spaceBefore=6, spaceAfter=2,
+                                   textColor=color),
         "summary": ParagraphStyle("summary", fontName=FONT_NORMAL, fontSize=10.5,
                                    alignment=TA_LEFT, spaceBefore=2, spaceAfter=2,
                                    leading=13.15),
@@ -105,16 +117,17 @@ def _styles() -> dict:
     }
 
 
-def _story(state: dict) -> list:
+def _story(state: dict, prefs: dict) -> list:
     """The flowables for one resume -- shared by build_resume_pdf() and
     page_count(), so the page count resume_screener.py enforces is the real
     layout's, not an estimate."""
-    styles = _styles()
+    styles = _styles(prefs)
+    shown = prefs["sections"]
 
     def section_header(text: str):
         return [
             Paragraph(_escape(text).upper(), styles["section"]),
-            HRFlowable(width="100%", thickness=0.75, color=black, spaceBefore=1, spaceAfter=5),
+            HRFlowable(width="100%", thickness=0.75, color=_COLORS[prefs["color"]], spaceBefore=1, spaceAfter=5),
         ]
 
     def bullet(text: str):
@@ -143,8 +156,15 @@ def _story(state: dict) -> list:
         styles["contact"],
     ))
 
-    story += section_header("Professional Summary")
-    story.append(Paragraph(_escape(state["summary"]), styles["summary"]))
+    if "summary" in shown and state["summary"].strip():
+        story += section_header("Professional Summary")
+        story.append(Paragraph(_escape(state["summary"]), styles["summary"]))
+
+    skills = []
+    if "skills" in shown and any(s.strip() for s in state["skills"]):
+        skills = section_header("Skills") + [bullet(s) for s in state["skills"] if s.strip()]
+    if prefs["order"] == "skills":
+        story += skills
 
     story += section_header("Professional Experience")
     for job in state["experience"]:
@@ -173,33 +193,29 @@ def _story(state: dict) -> list:
         for b in remaining_bullets:
             story.append(bullet(b))
 
-    story += section_header("Skills")
-    for s in state["skills"]:
-        if s.strip():
-            story.append(bullet(s))
+    if prefs["order"] != "skills":
+        story += skills
 
-    story += section_header("Education & Certifications")
-    for line in state["education"]:
-        if line.strip():
-            story.append(Paragraph(_escape(line), styles["edu"]))
+    if "education" in shown and any(line.strip() for line in state["education"]):
+        story += section_header("Education & Certifications")
+        story += [Paragraph(_escape(line), styles["edu"]) for line in state["education"] if line.strip()]
 
-    if any(line.strip() for line in state["interests"]):
+    if "interests" in shown and any(line.strip() for line in state["interests"]):
         story += section_header(state["interests_title"])
-    for line in state["interests"]:
-        if line.strip():
-            story.append(bullet(line))
+        story += [bullet(line) for line in state["interests"] if line.strip()]
     return story
 
 
-def build_resume_pdf(state: dict, output_path: Path):
+def build_resume_pdf(state: dict, output_path: Path, prefs: dict | None = None):
     """state is the full editable resume state -- see app.py's EDITABLE_KEYS
-    for the exact shape. Every section renders from this dict; nothing is
-    hardcoded here except the visual style."""
+    for the exact shape. Every section renders from this dict; the look
+    comes from the person's preferences, or from `prefs` for a preview."""
     _ensure_fonts()
+    prefs = prefs or preferences.load()
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    doc = SimpleDocTemplate(str(output_path), pagesize=letter,
+    doc = SimpleDocTemplate(str(output_path), pagesize=_PAPER[prefs["paper"]],
                             title=f"{state['contact']['name']} Resume", **_MARGINS)
-    doc.build(_story(state))
+    doc.build(_story(state, prefs))
     return output_path
 
 
@@ -207,8 +223,9 @@ def page_count(state: dict) -> int:
     """Pages build_resume_pdf() would produce for this state, laid out in
     memory without writing a file."""
     _ensure_fonts()
-    doc = SimpleDocTemplate(io.BytesIO(), pagesize=letter, **_MARGINS)
-    doc.build(_story(state))
+    prefs = preferences.load()
+    doc = SimpleDocTemplate(io.BytesIO(), pagesize=_PAPER[prefs["paper"]], **_MARGINS)
+    doc.build(_story(state, prefs))
     return doc.page
 
 
@@ -216,5 +233,5 @@ def bullet_lines(text: str) -> int:
     """Rendered lines of one bullet at the PDF's real width and font."""
     _ensure_fonts()
     p = Paragraph(f"•  {_labeled_bullet_html(text)}", _styles()["bullet"])
-    p.wrap(_FRAME_WIDTH, 10000)
+    p.wrap(_frame_width(), 10000)
     return len(p.blPara.lines)

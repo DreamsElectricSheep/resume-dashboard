@@ -18,6 +18,7 @@ from functools import wraps
 from flask import Blueprint, Response, current_app, redirect, render_template, request
 
 import ai_queue
+import problem_report
 
 QUICK_SECONDS = 1.0   # done this fast: no waiting page
 KEEP = 30             # finished pages kept, so Refresh and Back still work
@@ -38,7 +39,8 @@ def _start(view) -> dict:
                 job["response"] = app.make_response(view())
             except Exception as e:
                 traceback.print_exc()
-                job["response"] = app.make_response((f"Something broke: {e}", 500))
+                problem_report.note(e)
+                job["response"] = app.make_response((problem_report.crash_page(), 500))
         job["finished"].set()
 
     threading.Thread(target=work, daemon=True).start()

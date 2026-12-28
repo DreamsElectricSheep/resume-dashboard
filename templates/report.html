@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Report a problem</title>
+  {% include "_simple_style.html" %}
+</head>
+<body>
+  <h1>{{ "Something broke" if crashed else "Report a problem" }}</h1>
+  {% if crashed %}<p>Your master resume and finished PDFs are safe. The dashboard wrote this report for you.</p>{% endif %}
+  {% include "_report_form.html" %}
+  <p><a href="/">Home</a></p>
+</body>
+</html>

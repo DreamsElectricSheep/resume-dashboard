@@ -16,8 +16,8 @@ if errorlevel 1 goto noclaude
 rem Uses your Claude plan, even if an API key is set on this computer for something else.
 set ANTHROPIC_API_KEY=
 set ANTHROPIC_AUTH_TOKEN=
-call claude "/dashboard"
-exit /b
+rem On one line, because an update can replace this file while Claude Code is open.
+call claude "/dashboard" & exit /b
 :noclaude
 echo Claude Code isn't installed yet. The page in your browser shows how to add it.
 pause

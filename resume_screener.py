@@ -23,7 +23,7 @@ Three layers, deliberately split:
     swapped partner or domain, a number moved, a phrase that lost a word).
     A failing bullet gets one corrective re-screen, then goes back to its
     drafted wording.
-The caps and the two-page limit are enforced here in code last, so neither
+The caps and the page limit (the person's choice of one or two) are enforced here in code last, so neither
 depends on the model following an instruction.
 """
 
@@ -33,8 +33,8 @@ from datetime import date
 
 from llm_client import screen_resume_draft, verify_screened_bullets, missing_terms, _numbers_in
 from pdf_builder import page_count, bullet_lines
+from preferences import max_pages
 
-MAX_PAGES = 2
 MIN_BULLETS = 2
 MAX_LISTED = 5  # repeats/broken spots listed by name; the rest are counted
 # Usual recruiter guidance: the most detail where the reader looks first,
@@ -216,7 +216,7 @@ def screen_resume(state: dict, job_fields: dict, posting_terms: list[dict],
                   employment_meta: list[dict]) -> tuple[dict, dict]:
     """Returns (screened state, report for the edit page). Never raises: if
     the screening call fails, the draft still gets the caps and the
-    two-page fit, and the report says the judgment pass didn't run."""
+    page limit, and the report says the judgment pass didn't run."""
     caps = bullet_caps(employment_meta)
     before = check(state, caps, posting_terms)
     report = {"before": before, "draft": copy.deepcopy(state["experience"]), "changes": [],
@@ -258,23 +258,24 @@ def screen_resume(state: dict, job_fields: dict, posting_terms: list[dict],
         report["screened"] = True
     except Exception as e:
         report["warnings"].append(f"The recruiter screen couldn't run ({e}), so only the bullet limits "
-                                  f"and the two-page fit were applied.")
+                                  f"and the page limit were applied.")
 
     # Caps, then pages: the screener ordered each job most relevant first, so
     # cutting from the end drops the least relevant bullet.
     _drop(screened, {job["role_key"]: caps.get(job["role_key"], CAP_RECENT) for job in screened["experience"]},
           "over the bullet limit for that job", report)
-    while page_count(screened) > MAX_PAGES:
+    limit = max_pages()
+    while page_count(screened) > limit:
         # Oldest job first: older roles are the ones recruiters expect to be short.
         job = next((j for j in reversed(screened["experience"]) if len(j["bullets"]) > MIN_BULLETS), None)
         if job is None:
             break
         _drop(screened, {j["role_key"]: len(j["bullets"]) - (j is job) for j in screened["experience"]},
-              "to fit two pages", report)
+              "to fit one page" if limit == 1 else "to fit two pages", report)
 
     after = check(screened, caps, posting_terms)
     report["after"] = after
-    if after["pages"] > MAX_PAGES:
+    if after["pages"] > limit:
         report["warnings"].append(f"Still {after['pages']} pages with every job at {MIN_BULLETS} bullets. "
                                   f"Shorten the summary, skills, or projects by hand.")
     report["warnings"] += _problem_lines(after, "These two bullets still repeat each other")
@@ -294,8 +295,8 @@ def final_check(state: dict, employment_meta: list[dict]) -> list[str]:
     caps = bullet_caps(employment_meta)
     found = check(state, caps, [])
     out = []
-    if found["pages"] > MAX_PAGES:
-        out.append(f"This PDF is {found['pages']} pages. Recruiters expect 2 at most.")
+    if found["pages"] > max_pages():
+        out.append(f"This PDF is {found['pages']} pages, and you asked for {max_pages()} at most.")
     for o in found["over_cap"]:
         out.append(f"{o['employer']} has {o['count']} bullets; {o['cap']} is the usual most for that job.")
     return out + _problem_lines(found, "Two bullets repeat each other")

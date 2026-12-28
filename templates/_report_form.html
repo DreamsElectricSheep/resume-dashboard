@@ -1,0 +1,45 @@
+{# The report, exactly as it will be sent. Used on the report page and next to an error. #}
+{% set r = problem_report() %}
+<div id="problemReport" style="font-size: 0.9rem">
+  <p style="margin: 12px 0 4px"><strong>What went wrong</strong></p>
+  <p id="reportWhat" style="margin: 0">{{ r.what }}</p>
+  <label for="reportExtra" style="display: block; font-weight: 600; margin: 12px 0 4px">Anything to add? (optional)</label>
+  <textarea id="reportExtra" rows="3" style="width: 100%; min-height: 0; box-sizing: border-box; font: inherit; padding: 8px" placeholder="e.g. I clicked Generate PDF and nothing happened"></textarea>
+  <details open style="margin: 10px 0; font-size: 0.82rem"><summary>What else is in the report</summary>
+    <pre id="reportSystem" style="white-space: pre-wrap; margin: 6px 0">{{ r.system }}</pre>
+    <pre id="reportDetails" style="white-space: pre-wrap; margin: 6px 0">{{ r.details }}</pre>
+  </details>
+  <p style="margin: 8px 0">Your resumes, job postings, and contact details aren't in it.{% if can_send %} It goes to the person who made this dashboard, only when you click Send.{% endif %}</p>
+  {% if can_send %}<button type="button" id="reportSend" style="margin: 0 8px 0 0">Send report</button>{% endif %}
+  <button type="button" id="reportCopy" class="second" style="margin: 0; background: white; color: #1a1a1a; border: 1px solid #1a1a1a">Copy report</button>
+  <p id="reportStatus" role="status" style="font-weight: 600"></p>
+</div>
+<script>
+  (function () {
+    function el(id) { return document.getElementById(id); }
+    function fields() {
+      return { what: el('reportWhat').textContent, extra: el('reportExtra').value.trim(),
+               system: el('reportSystem').textContent, details: el('reportDetails').textContent };
+    }
+    var send = el('reportSend'), status = el('reportStatus');
+    if (send) send.addEventListener('click', function () {
+      send.disabled = true;
+      status.textContent = 'Sending...';
+      fetch('/report/send', { method: 'POST', body: new URLSearchParams(fields()) })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok) throw 0;
+          status.textContent = 'Sent. Thank you.';
+        }).catch(function () {
+          send.disabled = false;
+          status.textContent = "It wasn't sent. Check your internet connection and try again, or copy it instead.";
+        });
+    });
+    el('reportCopy').addEventListener('click', function () {
+      var f = fields();
+      navigator.clipboard.writeText([f.what, f.extra, f.system, f.details].filter(Boolean).join('\n\n')).then(
+        function () { status.textContent = 'Copied. Paste it in a message to the person who shared this dashboard with you.'; },
+        function () { status.textContent = "Your browser didn't allow copying. Select the text above instead."; });
+    });
+  })();
+</script>

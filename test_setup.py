@@ -13,6 +13,7 @@ import test_smoke  # noqa: F401  sets a throwaway environment before the app loa
 import ai_queue
 import app as dashboard
 import llm_client
+import preferences
 import resume_loader
 import setup_wizard as wizard
 
@@ -122,7 +123,7 @@ class SetupTest(unittest.TestCase):
                 "job_0_q0_o0": "team of 6", "job_0_q0_o1": 'team of "8"',
                 "job_1_employer": "Northwind Bakery", "job_1_title": "Baker", "job_1_dates": "2012 - 2014",
                 "job_1_bullets": "Baked", "job_1_questions": "0"}
-        self.assertEqual(self.client.post("/setup/review", data=form).location, "/setup/done")
+        self.assertEqual(self.client.post("/setup/review", data=form).location, "/setup/style?first=1")
         self.assertFalse(resume_loader.USING_SAMPLE_DATA)
         self.assertEqual(dashboard.ROLE_KEYS, ["NORTHWIND BAKERY (Shift Lead)", "NORTHWIND BAKERY (Baker)"])
         self.assertEqual(resume_loader.MASTER_BULLETS_BY_EMPLOYER[dashboard.ROLE_KEYS[0]], ["Trained new hires", 'team of "8"'])
@@ -156,6 +157,42 @@ class SetupTest(unittest.TestCase):
     def test_other_websites_are_refused(self):
         self.assertEqual(self.client.post("/setup/resumes", headers={"Origin": "https://evil.example"}).status_code, 403)
         self.assertEqual(self.client.get("/", headers={"Host": "evil.example"}).status_code, 403)
+
+    def test_make_it_yours(self):
+        from pypdf import PdfReader
+        with mock.patch.object(preferences, "PATH", self.dir / "preferences.json"), \
+             mock.patch.object(ai_queue, "WORK", self.dir / "ai_work"):
+            self.assertIn("What kinds of jobs", self.client.get("/setup/style").get_data(as_text=True))
+            self.assertEqual(preferences.prompt_block(), "")
+            form = {"pages": "1", "look": "modern", "color": "navy", "paper": "a4", "order": "skills", "voice": "plain",
+                    "sections": ["skills", "nonsense"], "job_focus": "bakery jobs", "rules": "Never say passionate"}
+            shown = self.client.post("/setup/style/preview", data=form)
+            page = PdfReader(io.BytesIO(shown.data)).pages[0]
+            text = page.extract_text()
+            self.assertEqual(round(float(page.mediabox.width)), 595)
+            self.assertLess(text.index("SKILLS"), text.index("PROFESSIONAL EXPERIENCE"))
+            self.assertNotIn("EDUCATION", text)
+            self.assertFalse(preferences.PATH.exists())  # a preview saves nothing
+
+            self.assertEqual(self.client.post("/setup/style", data=form).location, "/setup/done")
+            p = preferences.load()
+            self.assertEqual((p["sections"], p["research"], preferences.max_pages()), (["skills"], False, 1))
+            self.assertIn("bakery jobs", preferences.prompt_block())
+            self.assertIn("Never say passionate", preferences.prompt_block())
+            preferences.PATH.write_text('{"pages": "9", "sections": 3}', encoding="utf-8")
+            self.assertEqual(preferences.load(), preferences.DEFAULTS)
+
+            self.assertEqual(self.client.post("/setup/style", data={**form, "wish": "Add a cover letter"}).location,
+                             "/setup/done?change=1")
+            self.assertTrue(ai_queue._wait(0))
+            self.assertFalse(ai_queue._wait(0))  # listed once, so other requests can go on
+            seen = next(ai_queue.WORK.glob("*.seen.md"))
+            self.assertEqual(seen.read_text(encoding="utf-8"), "Add a cover letter")
+            ai_queue.reset("http://127.0.0.1:1")
+            self.assertTrue(ai_queue._wait(0))  # not lost when the dashboard is closed
+            with mock.patch.object(ai_queue, "NEXT_REQUEST_SECONDS", 0):
+                self.assertEqual(ai_queue.main(["done", seen.name[:8]]), 0)
+            self.assertFalse(list(ai_queue.WORK.glob("*.seen.md")))
 
     def test_pdf_resume(self):
         from reportlab.pdfgen import canvas
