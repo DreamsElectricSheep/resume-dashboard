@@ -12,7 +12,7 @@ Three layers, deliberately split:
     near-verbatim repeats, broken text like "across the, regional", and
     the posting's key terms (the same missing_terms() check behind the edit
     page's posting-language card).
-  - screen_resume_draft() in gemini_client.py, prompted as a master
+  - screen_resume_draft() in llm_client.py, prompted as a master
     recruiter and ATS expert, makes the judgment calls: consolidating
     bullets that say the same thing, matching every responsibility and
     requirement the draft has evidence for in the posting's own words,
@@ -31,7 +31,7 @@ import copy
 import re
 from datetime import date
 
-from gemini_client import screen_resume_draft, verify_screened_bullets, missing_terms, _numbers_in
+from llm_client import screen_resume_draft, verify_screened_bullets, missing_terms, _numbers_in
 from pdf_builder import page_count, bullet_lines
 
 MAX_PAGES = 2

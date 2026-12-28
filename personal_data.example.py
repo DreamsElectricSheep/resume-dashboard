@@ -3,7 +3,7 @@ SAMPLE RESUME, and the template for your own. Everyone in here is made up.
 
 To use your own resume, copy this file to personal_data.py and replace every
 value. personal_data.py is gitignored, so it won't be committed. Its contents
-are sent to Google's Gemini API when you analyze a job.
+are sent to the AI provider you set up in .env when you analyze a job.
 """
 
 CONTACT = {
@@ -47,7 +47,7 @@ EMPLOYMENT_META = [
 # worst case it falls back to these real, unedited bullets instead of a
 # tailored rewrite). Aim for AT LEAST 4 real, distinct bullets per role where
 # you have them -- fewer is fine for a short stint, see the prompt's rule
-# in gemini_client.py about never padding to hit a count.
+# in llm_client.py about never padding to hit a count.
 MASTER_BULLETS_BY_EMPLOYER = {
     "ACME CORP": [
         "Product Strategy: Defined and shipped the roadmap for a flagship B2B SaaS product, growing ARR by 35% year over year.",

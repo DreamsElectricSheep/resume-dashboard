@@ -156,7 +156,7 @@ def _dedupe(items: list[str]) -> list[str]:
 def get_master_skills() -> list[str]:
     """MASTER_SKILLS plus any learned 'skill' facts, minus anything the
     candidate explicitly retired via an Apply Edit removal (see
-    apply_resume_edit() in gemini_client.py) -- retirement is a suppression
+    apply_resume_edit() in llm_client.py) -- retirement is a suppression
     entry, never a mutation of MASTER_SKILLS or an already-saved fact, so
     it's always reversible by deleting that one learned_facts.json entry."""
     learned = load_learned_facts()

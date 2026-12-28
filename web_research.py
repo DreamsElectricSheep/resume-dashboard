@@ -1,6 +1,7 @@
 """
 Web research for the "current state of the team" brief, via Gemini's Google
-Search grounding (same GEMINI_API_KEY as everything else, no second account).
+Search grounding. Always Gemini, even when LLM_BASE_URL points the rest of the
+app at another provider; without a GEMINI_API_KEY it reports itself unavailable.
 
 Replaces the original keyless DuckDuckGo scrape: as of 2026-11-01 that endpoint
 answers scripted requests with HTTP 202 and a CAPTCHA page, which parsed as
@@ -34,7 +35,7 @@ from datetime import date
 
 import requests
 
-from gemini_client import ENDPOINT, GEMINI_API_KEY, MODEL_QUALITY, NO_EM_DASH_RULE, _strip_em_dashes
+from llm_client import ENDPOINT, GEMINI_API_KEY, MODEL_QUALITY, NO_EM_DASH_RULE, _strip_em_dashes
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,8 @@ def _verified_statements(metadata: dict) -> list[dict]:
 def research_team(company: str, team: str | None) -> TeamResearch:
     """Never raises -- /analyze should still produce a fit score when research
     is down, just with the outage stated plainly on the review page."""
+    if not GEMINI_API_KEY:
+        return TeamResearch(unavailable_reason="It uses Google Search through Gemini, so it needs a GEMINI_API_KEY.")
     subject = f"{team} at {company}" if team else company
     # This wording decides whether the model searches at all, so re-measure the
     # grounding rate before changing it. Probed 2026-11-01 on three well-known

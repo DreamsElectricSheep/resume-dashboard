@@ -1,5 +1,6 @@
 """
-Thin Gemini REST wrapper. LLM usage in this tool is deliberately constrained
+Every AI call goes through _call() here: Google Gemini by default, or any
+provider with an OpenAI-compatible API when LLM_BASE_URL is set. LLM usage in this tool is deliberately constrained
 to two roles, never a third:
   1. Structured extraction (parse a job posting into fields)
   2. Drafting/synthesis GROUNDED in facts we hand it explicitly
@@ -21,6 +22,13 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 # these in .env to current names from ai.google.dev/gemini-api/docs/models.
 MODEL_FAST = os.environ.get("GEMINI_MODEL_FAST") or "gemini-3.5-flash-lite"
 MODEL_QUALITY = os.environ.get("GEMINI_MODEL_QUALITY") or "gemini-3.6-flash"
+
+# Set these to use another provider: OpenAI, OpenRouter, or a model on this
+# computer through Ollama or LM Studio. See the README.
+LLM_BASE_URL = (os.environ.get("LLM_BASE_URL") or "").rstrip("/")
+LLM_API_KEY = os.environ.get("LLM_API_KEY") or ""
+LLM_MODEL = os.environ.get("LLM_MODEL") or ""
+LLM_TIMEOUT = int(os.environ.get("LLM_TIMEOUT") or 300)  # local models can be slow
 
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
@@ -56,8 +64,11 @@ JARGON_TRANSLATION_RULE = (
 
 
 def _call(prompt: str, model: str, json_mode: bool = True, temperature: float = 0.3) -> str:
+    if LLM_BASE_URL:
+        return _call_openai_compatible(prompt)
     if not GEMINI_API_KEY:
-        raise RuntimeError("GEMINI_API_KEY not set. Copy .env.example to .env and fill it in.")
+        raise RuntimeError("No AI is set up yet. Put a GEMINI_API_KEY in .env, or set LLM_BASE_URL and "
+                           "LLM_MODEL to use another provider, then restart.")
     url = ENDPOINT.format(model=model)
     # `temperature` param kept for callers but not sent: current Gemini
     # models deprecate it.
@@ -78,8 +89,30 @@ def _call(prompt: str, model: str, json_mode: bool = True, temperature: float = 
         raise RuntimeError(f"Unexpected Gemini response shape: {data}") from e
 
 
+def _call_openai_compatible(prompt: str) -> str:
+    """One chat completion. response_format isn't sent because providers differ
+    on what they accept; the prompts ask for JSON and _call_json() retries."""
+    if not LLM_MODEL:
+        raise RuntimeError("LLM_BASE_URL is set but LLM_MODEL isn't. Add the model name to .env, then restart.")
+    headers = {"Authorization": f"Bearer {LLM_API_KEY}"} if LLM_API_KEY else {}
+    r = requests.post(f"{LLM_BASE_URL}/chat/completions", headers=headers, timeout=LLM_TIMEOUT,
+                      json={"model": LLM_MODEL, "messages": [{"role": "user", "content": prompt}]})
+    if not r.ok:
+        raise RuntimeError(f"The AI provider returned HTTP {r.status_code}: {r.text[:300]}")
+    data = r.json()
+    try:
+        choice = data["choices"][0]
+        text = choice["message"]["content"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise RuntimeError(f"Unexpected response from the AI provider: {str(data)[:300]}") from e
+    if choice.get("finish_reason") == "length":
+        raise RuntimeError("The AI's answer was cut off. Use a model with a larger context or output limit.")
+    return text or ""
+
+
 def _parse_json(text: str) -> dict:
-    text = text.strip()
+    # Some reasoning models put their thinking in the answer itself.
+    text = re.sub(r"^\s*<think>.*?</think>", "", text, flags=re.S).strip()
     text = re.sub(r"^```(json)?", "", text).strip()
     text = re.sub(r"```$", "", text).strip()
     try:
@@ -123,7 +156,7 @@ def _call_json(prompt: str, model: str, temperature: float = 0.3, max_attempts: 
     snippet_start = max(0, last_error.pos - 200)
     snippet = last_text[snippet_start:last_error.pos + 200]
     raise RuntimeError(
-        f"Gemini returned malformed JSON {max_attempts} times in a row "
+        f"The AI returned malformed JSON {max_attempts} times in a row "
         f"({last_error}). Text around the failure point:\n---\n{snippet}\n---"
     ) from last_error
 
@@ -329,7 +362,7 @@ def _draft_shape(result) -> dict:
     if isinstance(result, list) and len(result) == 1:
         result = result[0]
     if not isinstance(result, dict):
-        raise RuntimeError(f"Gemini returned a {type(result).__name__} instead of the draft object. "
+        raise RuntimeError(f"The AI returned a {type(result).__name__} instead of the draft object. "
                            f"Nothing was drafted; try Generate again.")
 
     bullets = result.get("experience_bullets")
@@ -738,7 +771,7 @@ Return ONLY JSON with this shape:
     if isinstance(raw, list) and len(raw) == 1:
         raw = raw[0]
     if not isinstance(raw, dict):
-        raise RuntimeError(f"Gemini returned a {type(raw).__name__} instead of the screened resume.")
+        raise RuntimeError(f"The AI returned a {type(raw).__name__} instead of the screened resume.")
     by_role = {}
     for role, items in (raw.get("experience_bullets") or {}).items() if isinstance(raw.get("experience_bullets"), dict) else []:
         out = []

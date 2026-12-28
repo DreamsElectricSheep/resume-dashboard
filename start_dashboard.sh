@@ -1,9 +1,10 @@
 #!/bin/sh
 cd "$(dirname "$0")" || exit 1
-if [ ! -x venv/bin/python ]; then
+if [ ! -f venv/installed.txt ]; then
   echo "First run: setting up..."
-  python3 -m venv venv && venv/bin/python -m pip install -r requirements.txt || exit 1
+  python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || { echo "Python 3.10 or newer is needed."; exit 1; }
+  python3 -m venv venv && venv/bin/python -m pip install -r requirements.txt || { echo "Setup didn't finish. See the message above."; exit 1; }
+  echo ok > venv/installed.txt
 fi
 [ -f .env ] || cp .env.example .env
-echo "Open http://127.0.0.1:5010 in your browser. Press Ctrl+C to stop."
 exec venv/bin/python app.py

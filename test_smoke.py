@@ -1,16 +1,18 @@
-"""Offline checks on the sample resume. Gemini is replaced with canned replies. Run: python -m unittest"""
+"""Offline checks on the sample resume. The AI is replaced with canned replies. Run: python -m unittest"""
 import json
 import os
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
 
 _tmp = tempfile.TemporaryDirectory()
-os.environ.update(RESUME_ROOT=_tmp.name, GEMINI_API_KEY="", HUNTER_API_KEY="")
+os.environ.update(RESUME_ROOT=_tmp.name, GEMINI_API_KEY="", LLM_BASE_URL="", HUNTER_API_KEY="")
 
 import app as dashboard
-import gemini_client
+import llm_client
 import pdf_builder
 import resume_loader
 from web_research import TeamResearch
@@ -34,7 +36,7 @@ class SmokeTest(unittest.TestCase):
     def setUp(self):
         self.client = dashboard.app.test_client()
         facts = Path(_tmp.name) / "facts.json"
-        for p in (mock.patch.object(gemini_client, "_call_json", fake_call_json),
+        for p in (mock.patch.object(llm_client, "_call_json", fake_call_json),
                   mock.patch.object(dashboard, "research_team", lambda *a: TeamResearch(unavailable_reason="test")),
                   mock.patch.object(resume_loader, "LEARNED_FACTS_PATH", facts)):
             p.start()
@@ -67,6 +69,40 @@ class SmokeTest(unittest.TestCase):
     def test_every_job_has_bullets(self):
         for m in resume_loader.EMPLOYMENT_META:
             self.assertTrue(resume_loader.MASTER_BULLETS_BY_EMPLOYER.get(m["role_key"]), m["role_key"])
+
+
+class ProviderTest(unittest.TestCase):
+    """The LLM_BASE_URL path, against a stand-in server on this computer."""
+    def test_openai_compatible(self):
+        seen = {}
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                seen.update(path=self.path, auth=self.headers.get("Authorization"),
+                            body=json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                reply = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+                    "content": "<think>hmm</think>```json\n{\"company\": \"Example Co\"}\n```"}}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(reply)))
+                self.end_headers()
+                self.wfile.write(reply)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with mock.patch.multiple(llm_client, LLM_BASE_URL=f"http://127.0.0.1:{server.server_port}/v1",
+                                 LLM_MODEL="test-model", LLM_API_KEY="k"):
+            self.assertEqual(llm_client.extract_job_posting("a posting"), {"company": "Example Co"})
+        self.assertEqual((seen["path"], seen["auth"], seen["body"]["model"]),
+                         ("/v1/chat/completions", "Bearer k", "test-model"))
+
+    def test_nothing_set_up(self):
+        with self.assertRaisesRegex(RuntimeError, "No AI is set up"):
+            llm_client._call("hi", "any")
 
 
 if __name__ == "__main__":

@@ -4,12 +4,14 @@ Paste a job posting and see how well your resume fits it, including the gaps.
 If the job is worth applying for, the dashboard drafts a version of your resume
 for that posting. You edit it in the browser and save it as a PDF.
 
-It runs on your own computer and never submits an application for you.
+It runs on your own computer and never submits an application for you. Use the AI
+you like, and [change the app](#change-it-with-your-own-ai) however you want.
 
 ## What you need
 
 - Python 3.10 or newer
-- A Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey)
+- An AI to do the reading and writing. Either a Gemini API key from
+  [Google AI Studio](https://aistudio.google.com/apikey), or [another provider](#use-a-different-ai)
 
 ## Set it up
 
@@ -18,8 +20,8 @@ It runs on your own computer and never submits an application for you.
 2. Start it. The first run installs what it needs.
    - Windows: double-click `start_dashboard.bat`
    - Mac or Linux: run `sh start_dashboard.sh`
-3. The first run also creates a file named `.env`. Open it, put your key after
-   `GEMINI_API_KEY=`, then stop and restart the dashboard.
+3. The first run also creates a file named `.env`. Open it in a text editor, put your
+   key after `GEMINI_API_KEY=`, then stop and restart the dashboard.
 4. Go to <http://127.0.0.1:5010>.
 
 It starts with a made-up sample resume (Jane Doe), so you can try it first.
@@ -57,6 +59,37 @@ The `role_key` for each job must match in `EMPLOYMENT_META` and
 If you'd rather use a Word resume as the source of facts, put the `.docx` in your
 resume folder and set `MASTER_RESUME_FILENAME`. You still need to fill in the lists.
 
+## Use a different AI
+
+Any provider with an OpenAI-compatible API works, including models running on your own
+computer. Set these in `.env` and restart:
+
+```
+LLM_BASE_URL=http://localhost:11434/v1
+LLM_MODEL=the-model-name
+LLM_API_KEY=
+```
+
+| Provider | `LLM_BASE_URL` | Key |
+|---|---|---|
+| Ollama | `http://localhost:11434/v1` | Not needed |
+| LM Studio | `http://localhost:1234/v1` | Not needed |
+| OpenAI | `https://api.openai.com/v1` | Yes |
+| Claude | `https://api.anthropic.com/v1` | Yes |
+
+- The prompts are long. Ollama can default to a 4k context, which is too small. Raise
+  it in Ollama's settings or with `OLLAMA_CONTEXT_LENGTH=32000`.
+- Small local models may miss instructions or return answers the app can't read.
+- The team research card needs a Gemini key, because it uses Google Search. Everything
+  else works without one.
+
+## Change it with your own AI
+
+Open the folder in an AI coding tool such as Claude Code, Codex, or Cursor and say what
+you want, for example "add a cover letter page" or "make the PDF one column narrower".
+[AGENTS.md](AGENTS.md) tells the tool how the app is put together, how to test it, and
+which files hold your private data.
+
 ## How it works
 
 1. **Check Fit & Gaps** reads the posting, scores your fit, lists the gaps, and
@@ -77,7 +110,8 @@ Facts you add along the way are saved in `learned_facts.json` and reused next ti
 
 - `personal_data.py`, `learned_facts.json`, `.env`, and your PDFs stay on your
   computer and are ignored by git.
-- Your resume and the job posting are sent to Google's Gemini API. Google's
+- Your resume and the job posting are sent to the AI you set up. With a local model
+  they stay on your computer. With Gemini they go to Google, whose
   [terms](https://ai.google.dev/gemini-api/terms) say how it may use them, and they
   differ between free and paid keys.
 - If you add a Hunter.io key, company names and any recruiter names you look up are
@@ -87,11 +121,13 @@ Facts you add along the way are saved in `learned_facts.json` and reused next ti
 
 ## Settings
 
-These go in `.env`. Only the Gemini key is required.
+These go in `.env`. You need a Gemini key or the `LLM_` settings. The rest is optional.
 
 | Setting | What it does |
 |---|---|
 | `GEMINI_API_KEY` | Your Gemini key |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | [A different AI](#use-a-different-ai), used instead of Gemini |
+| `LLM_TIMEOUT` | Seconds to wait for that AI. Default: `300` |
 | `RESUME_ROOT` | Folder for finished PDFs. Default: `Resume` in your home folder |
 | `HUNTER_API_KEY` | Finds recruiter email formats with [Hunter.io](https://hunter.io) |
 | `GEMINI_MODEL_FAST`, `GEMINI_MODEL_QUALITY` | Use different Gemini models |

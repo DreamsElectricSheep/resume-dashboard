@@ -46,7 +46,7 @@ from resume_loader import (
 )
 from job_fetcher import fetch_job_posting
 from web_research import research_team, RESEARCH_NOT_INCLUDED
-from gemini_client import (
+from llm_client import (
     extract_job_posting, score_fit, draft_resume_content, apply_resume_edit,
     draft_recruiter_outreach, map_requirement_coverage, compose_checklist_bullets,
     suggest_bullet_options, PLACEHOLDER_RE,
@@ -95,7 +95,7 @@ def _ensure_languages_included(skills: list, master_skills: list) -> list:
     """Code-level backstop for the prompt's Languages hard-rule -- Gemini is
     told the Languages grouping is never optional, but style constraints
     aren't always followed perfectly (same rationale as NO_EM_DASH_RULE's
-    _strip_em_dashes backstop in gemini_client.py), so append it here if it's
+    _strip_em_dashes backstop in llm_client.py), so append it here if it's
     missing rather than relying on the prompt alone."""
     if any(s.strip().lower().startswith("languages:") for s in skills):
         return skills
@@ -363,7 +363,7 @@ def generate():
         brief = carried["research_brief"]
         initial_fit = carried.get("fit") or {}
         # score_fit()'s reply is carried here unchecked from /analyze, so a
-        # wrong-shaped one only surfaces now -- see _draft_shape() in gemini_client.py.
+        # wrong-shaped one only surfaces now -- see _draft_shape() in llm_client.py.
         if isinstance(initial_fit, list) and len(initial_fit) == 1:
             initial_fit = initial_fit[0]
         if not isinstance(initial_fit, dict):
@@ -771,7 +771,7 @@ def edit_section():
                 "retired_bullet" if role_key else
                 "retired_skill" if section == "skills" else
                 "retired_certification" if section == "education" else
-                None  # "summary" never reaches here -- see removed_lines: [] in gemini_client.py
+                None  # "summary" never reaches here -- see removed_lines: [] in llm_client.py
             )
             if retired_category:
                 retire_facts = [{"category": retired_category, "employer": role_key, "text": t}
@@ -884,4 +884,5 @@ if __name__ == "__main__":
     # Debug mode exposes Werkzeug's interactive debugger, which can run code
     # from the browser. Leave it off unless you're working on the app itself.
     debug_mode = os.environ.get("FLASK_DEBUG", "0") == "1"
+    print(f"Resume Dashboard: open http://127.0.0.1:{port} in your browser. Ctrl+C stops it.", flush=True)
     app.run(host=host, port=port, debug=debug_mode)
