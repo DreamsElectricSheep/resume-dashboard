@@ -37,10 +37,11 @@ You need:
 1. Click **Code > Download ZIP** above and unzip it, or clone the repo.
 2. Start it. The first time, it installs what it needs.
    - Windows: double-click `start_dashboard.bat`
-   - Mac: double-click `start_dashboard.command`. The first time, your Mac will say it can't
-     check the file, because this free project isn't registered with Apple. If you're
-     happy to run it, open **System Settings > Privacy & Security**, scroll down, and click
-     **Open Anyway**. You only do this once. Setting it up with the text above avoids this step
+   - Mac: double-click `start_dashboard.command`. The first time, your Mac says Apple couldn't
+     verify it, because this free project isn't registered with Apple. Click **Done**, not
+     **Move to Trash**. If you're happy to run it, open **System Settings > Privacy & Security**,
+     scroll down, and click **Open Anyway**. You only do this once. Setting it up with the text
+     above avoids this step
    - Linux: run `sh start_dashboard.sh`
 3. Two things open: the dashboard in your browser, and Claude Code in a window. If Claude Code
    asks whether you trust the folder, say yes.
