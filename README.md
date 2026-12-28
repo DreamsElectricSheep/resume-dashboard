@@ -7,6 +7,31 @@ for that posting. You edit it in the browser and save it as a PDF.
 It runs on your own computer and never submits an application for you. Use the AI
 you like, and [change the app](#change-it-with-your-own-ai) however you want.
 
+## Set it up with Claude Code
+
+Paste this into [Claude Code](https://code.claude.com/docs/en/overview), or another AI coding tool that can run
+commands on your computer. It installs the app, connects your AI, and adds your resume.
+The tool reads your resume to do this, so its provider sees it too.
+
+```text
+Set up Resume Dashboard on this computer for me: https://github.com/DreamsElectricSheep/resume-dashboard
+It scores job postings against my resume and drafts a tailored PDF. I may not be technical, so do the work yourself, explain things simply, and ask me one question at a time.
+
+1. Check that Python 3.10 or newer is installed. If it isn't, ask me before installing it.
+2. Clone the repo into a folder called resume-dashboard in my home folder. If git isn't installed, download and unzip https://github.com/DreamsElectricSheep/resume-dashboard/archive/refs/heads/main.zip instead. Then read AGENTS.md and README.md.
+3. Start it in the background: start_dashboard.bat on Windows, or sh start_dashboard.sh on Mac or Linux. The first run installs what it needs and creates a settings file called .env. Check that http://127.0.0.1:5010 opens. If that port is taken, change PORT in .env.
+4. Ask which AI I want the app to use: Google Gemini, OpenAI, Claude, or a model on my own computer with Ollama or LM Studio. This needs its own API key; a Claude or ChatGPT subscription doesn't include one. Fill in LLM_BASE_URL and LLM_MODEL in .env if my choice needs them, using the README.
+5. If my choice needs a key, tell me where to get it, open .env for me, and tell me which line to put it on. I'll type it in and save the file myself. Never ask me to paste a key into this chat, and don't read or print .env after I add it.
+6. Ask where my resume file is. Copy personal_data.example.py to personal_data.py and replace all the sample details with mine. Use only what my resume says. Don't invent or improve anything, and ask me about anything missing or unclear. Each role_key must match in EMPLOYMENT_META and MASTER_BULLETS_BY_EMPLOYER. Show me the result so I can correct it.
+7. Restart the app. Check that the sample resume notice is gone from the home page, then run the tests as described in AGENTS.md.
+8. Ask me for a job posting, have me paste it into the dashboard and click Check Fit & Gaps, and help me fix any error.
+9. Finish by telling me how to start and stop the app next time, and where my PDFs are saved.
+
+My resume, .env, and personal_data.py are private. Keep them on this computer and never commit or upload them.
+```
+
+To do it yourself, follow the steps below.
+
 ## What you need
 
 - Python 3.10 or newer
