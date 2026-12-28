@@ -8,6 +8,16 @@ It runs on your own computer with [Claude Code](https://code.claude.com/docs/en/
 using your own Claude plan. There are no API keys to get, and it never submits an
 application for you.
 
+## Which file do I open?
+
+| Your computer | File to double-click |
+|---|---|
+| **Mac** | **`START-HERE-MAC.command`** |
+| Windows | `start_dashboard.bat` |
+
+Download the project first. Clicking a file here on GitHub only shows its code. Steps:
+[Mac](#mac) · [Windows](#windows) · [Linux](#linux), or let Claude Code do it all with the text below.
+
 ## Set it up by pasting this into Claude Code
 
 ```text
@@ -22,7 +32,7 @@ It scores job postings against my resume and drafts a tailored PDF. You do its A
 6. While I use the setup page, answer its requests. It combines my resumes into one master resume, and I check it before it's saved. Use only what my resumes say. Never invent or improve a fact.
 7. Next, the setup page asks how I want my dashboard: the jobs I'm after, how my resume looks and sounds, and what the dashboard does. If I describe a change of my own, tell me your plan, and build it once I say yes. My changes stay on this computer.
 8. When that's done, ask me for a job posting to paste into the dashboard, and help me through Check Fit & Gaps, Generate Document, and Generate PDF. Fix any error you see.
-9. Finish by telling me where my PDFs are, and how to start it next time: open the resume-dashboard folder, double-click start_dashboard.bat (Windows) or start_dashboard.command (Mac), and keep the Claude Code window open.
+9. Finish by telling me where my PDFs are, and how to start it next time: open the resume-dashboard folder, double-click START-HERE-MAC.command (Mac) or start_dashboard.bat (Windows), and keep the Claude Code window open.
 
 My resumes, personal_data.py, and preferences.json are private. Keep them on this computer and never commit or upload them.
 ```
@@ -34,18 +44,34 @@ You need:
 - [Claude Code](https://code.claude.com/docs/en/setup), signed in, on a paid Claude plan that includes it
 - [Python](https://www.python.org/downloads/) 3.10 or newer
 
-1. Click **Code > Download ZIP** above and unzip it, or clone the repo.
-2. Start it. The first time, it installs what it needs.
-   - Windows: double-click `start_dashboard.bat`
-   - Mac: double-click `start_dashboard.command`. The first time, your Mac says Apple couldn't
-     verify it, because this free project isn't registered with Apple. Click **Done**, not
-     **Move to Trash**. If you're happy to run it, open **System Settings > Privacy & Security**,
-     scroll down, and click **Open Anyway**. You only do this once. Setting it up with the text
-     above avoids this step
-   - Linux: run `sh start_dashboard.sh`
-3. Two things open: the dashboard in your browser, and Claude Code in a window. If Claude Code
+### Mac
+
+1. [Download the ZIP](https://github.com/DreamsElectricSheep/resume-dashboard/archive/refs/heads/main.zip)
+   and double-click it to unzip it, if your Mac hasn't already.
+2. Open the `resume-dashboard-main` folder and double-click **`START-HERE-MAC.command`**.
+3. The first time, your Mac says Apple couldn't verify it, because this free project isn't
+   registered with Apple. Click **Done**, not **Move to Trash**.
+4. If you're happy to run it, open **System Settings > Privacy & Security**, scroll down, and
+   click **Open Anyway**. You only do this once.
+
+Ignore `start_dashboard.sh`. The Mac file uses it for you.
+
+### Windows
+
+1. [Download the ZIP](https://github.com/DreamsElectricSheep/resume-dashboard/archive/refs/heads/main.zip),
+   right-click it, and choose **Extract All**.
+2. Open the `resume-dashboard-main` folder and double-click **`start_dashboard.bat`**.
+
+### Linux
+
+Download and unzip it, or clone the repo. Then run `sh start_dashboard.sh` in that folder.
+
+### What happens next
+
+1. The first start installs what the dashboard needs, which can take a few minutes.
+2. Two things open: the dashboard in your browser, and Claude Code in a window. If Claude Code
    asks whether you trust the folder, say yes.
-4. Follow the setup pages in the browser. They build your master resume, then ask how you
+3. Follow the setup pages in the browser. They build your master resume, then ask how you
    want your dashboard.
 
 Keep the Claude Code window open while you use the dashboard. It does the reading and

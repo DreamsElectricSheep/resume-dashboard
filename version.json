@@ -1,4 +1,4 @@
 {
-  "version": 2,
-  "notes": "Clearer steps for the first start on a Mac."
+  "version": 3,
+  "notes": "On a Mac, the file you double-click to start is now called START-HERE-MAC.command. It replaces start_dashboard.command."
 }

@@ -16,6 +16,7 @@ code, prompts, tests, or examples. Use the made-up data in `personal_data.exampl
 
 ## Run and test
 
+- What people double-click: `START-HERE-MAC.command` on a Mac (it runs `start_dashboard.sh`), `start_dashboard.bat` on Windows
 - Install only: `sh start_dashboard.sh install`, or `start_dashboard.bat install` on Windows
 - Start: `venv/bin/python app.py`, or `venv\Scripts\python.exe app.py` on Windows. The start
   scripts do both and open Claude Code, so don't run them without `install` from inside it.
