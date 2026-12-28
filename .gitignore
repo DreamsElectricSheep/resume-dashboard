@@ -1,0 +1,20 @@
+# Your own data and keys: never commit these
+.env
+.env.*
+!.env.example
+personal_data.py
+learned_facts*.json
+recruiter_cache.json
+Resume/
+*.pdf
+*.docx
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Logs and backups
+*.log
+*.bak*

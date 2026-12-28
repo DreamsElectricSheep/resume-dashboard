@@ -1,0 +1,361 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>{{ company }} - {{ role_title }} - Review</title>
+  <style>
+    body { font-family: -apple-system, Segoe UI, Arial, sans-serif; max-width: 780px; margin: 40px auto; color: #1a1a1a; background: #fafafa; padding: 0 20px 60px; }
+    h1 { font-size: 1.5rem; margin-bottom: 2px; }
+    .subtitle { color: #666; margin-bottom: 28px; }
+    .card { background: white; border: 1px solid #e2e2e2; border-radius: 10px; padding: 20px 24px; margin-bottom: 20px; }
+    .score-row { display: flex; align-items: baseline; gap: 16px; margin-bottom: 12px; }
+    .score-big { font-size: 2.4rem; font-weight: 700; }
+    .score-big.high { color: #1a7a3c; }
+    .score-big.mid { color: #a16207; }
+    .score-big.low { color: #b91c1c; }
+    .dim-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+    .dim-name { font-weight: 600; }
+    .dim-reasoning { color: #555; font-size: 0.88rem; margin-top: 2px; }
+    .dim-score { font-weight: 600; white-space: nowrap; margin-left: 12px; }
+    .gaps { background: #fff8e1; border-radius: 6px; padding: 10px 14px; margin-top: 12px; font-size: 0.9rem; }
+    .gaps ul { margin: 6px 0 0 18px; padding: 0; }
+    .brief-list { margin: 0 0 12px 18px; padding: 0; font-size: 0.92rem; line-height: 1.5; }
+    .brief-list li { margin-bottom: 6px; }
+    .brief-source { font-size: 0.8rem; color: #555; margin-left: 4px; }
+    .research-unavailable { background: #fff8e1; border: 1px solid #f0d878; color: #7a5c00; border-radius: 6px; padding: 10px 14px; font-size: 0.9rem; }
+    .research-note { font-size: 0.8rem; color: #666; margin-top: 10px; }
+    .generate-btn { display: inline-block; margin-top: 4px; padding: 14px 26px; background: #1a1a1a; color: white; border: none; text-decoration: none; border-radius: 6px; font-weight: 600; font-size: 1rem; cursor: pointer; }
+    .generate-btn:hover { background: #333; }
+    .back-link { display: inline-block; margin-top: 24px; color: #555; }
+    h2 { font-size: 1.05rem; margin-top: 0; }
+    .fields-table { width: 100%; font-size: 0.9rem; border-collapse: collapse; }
+    .fields-table td { padding: 6px 0; vertical-align: top; }
+    .fields-table td:first-child { font-weight: 600; width: 160px; color: #444; }
+    .token-note { font-size: 0.85rem; color: #666; margin-top: 10px; }
+    .generate-card { text-align: left; background: #eef2ff; border-color: #c7d2fe; }
+    .instructions-label { font-weight: 600; font-size: 0.9rem; margin-bottom: 6px; display: block; }
+    .instructions-hint { font-size: 0.8rem; color: #555; margin-bottom: 10px; }
+    textarea.instructions { width: 100%; min-height: 90px; padding: 10px 12px; border: 1px solid #c7d2fe; border-radius: 6px; font-size: 0.9rem; font-family: inherit; box-sizing: border-box; resize: vertical; }
+    .generate-btn-row { text-align: center; margin-top: 14px; }
+    .notes-label { font-weight: 600; font-size: 0.8rem; color: #555; margin-top: 14px; margin-bottom: 6px; display: block; }
+    textarea.notes { width: 100%; min-height: 50px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 0.85rem; font-family: inherit; box-sizing: border-box; resize: vertical; background: #fcfcfc; }
+    .checklist-intro { font-size: 0.88rem; color: #444; line-height: 1.5; margin-bottom: 6px; }
+    .checklist-item { border-top: 1px solid #f0f0f0; padding: 12px 0; }
+    .item-source { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: #888; }
+    .item-text { font-weight: 600; font-size: 0.92rem; margin-top: 2px; }
+    .checklist-item.covered .status { color: #1a7a3c; }
+    .evidence { font-size: 0.84rem; color: #1a7a3c; margin-top: 4px; }
+    .question { font-size: 0.88rem; color: #333; margin-top: 6px; }
+    .yes-label { display: inline-flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 0.88rem; cursor: pointer; }
+    .checklist-item.covered .yes-label { color: #666; font-size: 0.82rem; }
+    .answer { display: none; margin-top: 10px; padding: 12px 14px; background: #f6f8ff; border: 1px solid #dbe3ff; border-radius: 6px; }
+    .answer.open { display: block; }
+    .answer label { display: block; font-size: 0.8rem; font-weight: 600; color: #444; margin: 8px 0 4px; }
+    .answer label:first-child { margin-top: 0; }
+    .answer select, .answer textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 0.88rem; padding: 8px 10px; border: 1px solid #ccd; border-radius: 6px; background: white; }
+    .answer textarea { min-height: 46px; resize: vertical; }
+    .answer .field-error { border-color: #b91c1c; }
+    .answer-error { display: none; color: #b91c1c; font-size: 0.8rem; margin-top: 6px; }
+    .pick-label { font-size: 0.8rem; font-weight: 600; color: #444; margin: 12px 0 4px; }
+    .answer label.option { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 0.86rem; color: #222; line-height: 1.45; margin: 6px 0; padding: 8px 10px; background: white; border: 1px solid #dde3f5; border-radius: 6px; cursor: pointer; }
+    .answer label.option:hover { border-color: #a5b4fc; }
+    .answer label.option input { margin-top: 3px; }
+    .options-actions { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+    .more-btn { font: inherit; font-size: 0.8rem; padding: 5px 10px; border: 1px solid #c7d2fe; background: white; border-radius: 6px; cursor: pointer; color: #3730a3; }
+    .more-btn:disabled { opacity: 0.5; cursor: default; }
+    .options-status { font-size: 0.8rem; color: #666; }
+    .bullet-hint { font-size: 0.78rem; color: #666; margin-top: 4px; }
+    .answer label.replace-label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; color: #555; margin-top: 10px; }
+    mark { background: #fff3a3; padding: 0 2px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+  <form method="POST" action="/generate">
+    <input type="hidden" name="carry_state" value="{{ carry_state }}">
+
+    <h1>{{ company }}{% if team %} - {{ team }}{% endif %}</h1>
+    <div class="subtitle">{{ role_title }}</div>
+
+    <div class="card">
+      <div class="score-row">
+        <div class="score-big {% if fit.overall_pct >= 70 %}high{% elif fit.overall_pct >= 45 %}mid{% else %}low{% endif %}">
+          {{ fit.overall_pct }}%
+        </div>
+        <div>overall fit</div>
+      </div>
+      {% for dim in fit.dimensions %}
+        <div class="dim-row">
+          <div>
+            <div class="dim-name">{{ dim.name }}</div>
+            <div class="dim-reasoning">{{ dim.reasoning }}</div>
+          </div>
+          <div class="dim-score">{{ dim.score_pct }}%</div>
+        </div>
+      {% endfor %}
+      {% if fit.gaps %}
+        <div class="gaps">
+          <strong>Honest gaps</strong> - things the posting wants that your resume doesn't clearly support:
+          <ul>
+            {% for gap in fit.gaps %}<li>{{ gap.text }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+      <label class="notes-label" for="notes_gaps">Notes on the fit score / gaps above (optional)</label>
+      <textarea class="notes" name="notes_gaps" placeholder="e.g. Explain why a gap doesn't actually apply to you."></textarea>
+    </div>
+
+    {% if checklist or coverage_error %}
+    <div class="card">
+      <h2>Responsibilities checklist</h2>
+      {% if coverage_error %}
+        <div class="research-unavailable"><strong>Checklist unavailable.</strong> {{ coverage_error }} You can still generate, and use the notes boxes for anything you want added.</div>
+      {% else %}
+      <div class="checklist-intro">
+        Your master resume already covers <strong>{{ covered_count }} of {{ checklist|length }}</strong> things this posting asks for.
+        For anything else you have actually done, check <strong>Yes</strong>, pick the closest drafted bullet, and edit it to match
+        what really happened. Drafts never contain real numbers: each <mark>[placeholder]</mark> is for your actual figure.
+        Covered items can be clarified the same way. Your bullets are saved for every future application, and anything
+        left unchecked stays off the resume.
+      </div>
+      {% set source_names = {'responsibility': 'Responsibility', 'minimum': 'Minimum qualification', 'preferred': 'Preferred qualification'} %}
+      {% for item in checklist %}
+      <div class="checklist-item {% if item.covered %}covered{% endif %}">
+        <div class="item-source">{{ source_names.get(item.source, item.source) }}</div>
+        <div class="item-text">{% if item.covered %}<span class="status">&#10003;</span> {% endif %}{{ item.text }}</div>
+        {% if item.covered %}
+          <div class="evidence">Covered by {{ role_labels.get(item.evidence_role, item.evidence_role) }}: {{ item.evidence }}</div>
+        {% else %}
+          <div class="question">{{ item.question }}</div>
+        {% endif %}
+        <label class="yes-label">
+          <input type="checkbox" name="cov_{{ item.index }}_yes" value="1" class="yes-box" data-target="answer-{{ item.index }}">
+          {% if item.covered %}Edit or clarify how you meet this{% else %}Yes, I've done this{% endif %}
+        </label>
+        {% set default_role = item.evidence_role or item.likely_role or roles[0].role_key %}
+        <div class="answer" id="answer-{{ item.index }}" data-index="{{ item.index }}"
+             data-requirement="{{ item.text }}"
+             data-evidence-role="{{ item.evidence_role or '' }}"
+             data-quote="{{ item.evidence_quote or '' }}"
+             data-drafted-role="{{ default_role }}"
+             data-terms='{{ (item.key_terms or [])|tojson }}'
+             data-options='{{ (item.options or [])|tojson }}'>
+          <label for="cov_{{ item.index }}_role">Which role?</label>
+          <select name="cov_{{ item.index }}_role" id="cov_{{ item.index }}_role" class="role-select">
+            {% for m in roles %}<option value="{{ m.role_key }}" {% if m.role_key == default_role %}selected{% endif %}>{{ m.employer }} - {{ m.title }} ({{ m.dates }})</option>{% endfor %}
+          </select>
+          <div class="pick-label">Pick the closest</div>
+          <div class="options-list"></div>
+          <div class="options-actions">
+            <button type="button" class="more-btn">More suggestions</button>
+            <span class="options-status"></span>
+          </div>
+          <input type="hidden" name="cov_{{ item.index }}_draft" class="draft-field" value="">
+          <label for="cov_{{ item.index }}_notes">Now tell me what's actually true, the way you'd say it</label>
+          <textarea name="cov_{{ item.index }}_notes" id="cov_{{ item.index }}_notes" class="notes-box" rows="3"
+                    placeholder="e.g. More like 30 a month, mostly by phone. I sent my manager a summary every Monday. Drop the part about partners."></textarea>
+          <div class="bullet-hint">No need to be exact or polished. Mention your real numbers for the <mark>[placeholders]</mark>; any you skip get written without a number, never guessed. You can fine-tune the finished bullet on the next page.</div>
+          {% if item.covered and item.evidence_quote %}
+          <label class="replace-label"><input type="checkbox" name="cov_{{ item.index }}_replace" value="1"> My current wording was wrong: replace it on every future resume too, not just this one</label>
+          {% endif %}
+          <div class="answer-error"></div>
+        </div>
+      </div>
+      {% endfor %}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2>Team research brief</h2>
+      {% if research.unavailable_reason %}
+      <div class="research-unavailable"><strong>Research unavailable.</strong> {{ research.unavailable_reason }}</div>
+      {% else %}
+      <ul class="brief-list">
+        {% for statement in research.statements %}
+        <li>{{ statement.text }}{% for source in statement.sources %} <a class="brief-source" href="{{ source.url }}" target="_blank" rel="noopener">{{ source.title }}</a>{% endfor %}</li>
+        {% endfor %}
+      </ul>
+      <div class="search-suggestions">{{ research.search_suggestions_html|safe }}</div>
+      <div class="research-note">From Google Search. Only statements tied to a source are shown, but a detail like a date can still be off, so open the link before relying on one. This isn't passed to scoring or drafting automatically: use the notes box to bring across anything you want used.</div>
+      {% endif %}
+      <label class="notes-label" for="notes_brief">Notes on the research brief above (optional)</label>
+      <textarea class="notes" name="notes_brief" placeholder="e.g. Reference this specific initiative in the summary."></textarea>
+    </div>
+
+    <div class="card">
+      <h2>Extracted job posting fields</h2>
+      <table class="fields-table">
+        <tr><td>Company</td><td>{{ job_fields.company }}</td></tr>
+        <tr><td>Team</td><td>{{ job_fields.team or '-' }}</td></tr>
+        <tr><td>Role</td><td>{{ job_fields.role_title }}</td></tr>
+        <tr><td>Seniority</td><td>{{ job_fields.seniority or '-' }}</td></tr>
+        <tr><td>Location</td><td>{{ job_fields.location or '-' }}</td></tr>
+        {% if job_fields.responsibilities %}
+        <tr><td>Responsibilities</td><td>{{ job_fields.responsibilities | join('; ') }}</td></tr>
+        {% endif %}
+        <tr><td>Minimum requirements</td><td>{{ job_fields.minimum_requirements | join(', ') }}</td></tr>
+        {% if job_fields.preferred_qualifications %}
+        <tr><td>Preferred qualifications</td><td>{{ job_fields.preferred_qualifications | join(', ') }}</td></tr>
+        {% endif %}
+        {% if job_fields.red_flags_or_dealbreakers %}
+        <tr><td>Possible dealbreakers</td><td>{{ job_fields.red_flags_or_dealbreakers | join(', ') }}</td></tr>
+        {% endif %}
+      </table>
+      <label class="notes-label" for="notes_fields">Notes on these extracted fields (optional)</label>
+      <textarea class="notes" name="notes_fields" placeholder="e.g. The team was actually mis-extracted, it's really X."></textarea>
+    </div>
+
+    <div class="card generate-card">
+      <label class="instructions-label" for="user_instructions">Anything else for this draft (optional)</label>
+      <div class="instructions-hint">
+        Anything not covered by the notes above - overall emphasis, ordering, what to lead with. If
+        any note anywhere on this page introduces a real fact that isn't on the master resume yet (a
+        new bullet, cert, or skill), it gets saved permanently too - the master resume improves every
+        time you apply somewhere, you only ever type it once.
+      </div>
+      <textarea class="instructions" name="user_instructions" placeholder="e.g. Lead the summary with customer research rather than reporting."></textarea>
+      <div class="generate-btn-row">
+        <button type="submit" class="generate-btn">Generate Document →</button>
+      </div>
+      <div class="token-note">Only clicking this drafts the actual resume. Nothing above cost more than a fit-check.</div>
+    </div>
+  </form>
+
+  <a class="back-link" href="/">&larr; Check a different posting</a>
+  <script>
+    // New tab, so following a suggestion can't lose the notes typed on this page.
+    document.querySelectorAll('.search-suggestions a').forEach(function (a) { a.target = '_blank'; });
+
+    // ---- Responsibilities checklist ------------------------------------
+    // Ticking an item opens its panel: drafted bullets to pick from (shown
+    // instantly when they were drafted during Analyze, fetched otherwise),
+    // plus a free-text notes box. The picked draft travels in a hidden field;
+    // the server turns draft + notes into the finished bullet.
+    var jobFieldsJson = (function () {
+      try {
+        var carry = JSON.parse(document.querySelector('input[name="carry_state"]').value);
+        return JSON.stringify(carry.job_fields || {});
+      } catch (err) { return '{}'; }
+    })();
+
+    function escapeHtml(s) {
+      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+    function highlight(s) {
+      return escapeHtml(s).replace(/\[[^\]]*\]/g, function (m) { return '<mark>' + m + '</mark>'; });
+    }
+    function usingRealWording(panel) {
+      return panel.dataset.quote && panel.querySelector('.role-select').value === panel.dataset.evidenceRole;
+    }
+
+    function renderOptions(panel, suggestions) {
+      var list = panel.querySelector('.options-list');
+      var draftField = panel.querySelector('.draft-field');
+      var choices = [];
+      if (usingRealWording(panel)) choices.push({ text: panel.dataset.quote, tag: 'Your current wording' });
+      suggestions.forEach(function (s) { choices.push({ text: s, tag: '' }); });
+      choices.push({ text: '', tag: "None of these fit, I'll describe it below" });
+      panel.dataset.options = JSON.stringify(suggestions);
+      list.innerHTML = '';
+      choices.forEach(function (choice) {
+        var label = document.createElement('label');
+        label.className = 'option';
+        var radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'pick_' + panel.dataset.index;  // UI only, the hidden field is what's submitted
+        radio.checked = choice.text !== '' && choice.text === draftField.value;
+        radio.addEventListener('change', function () {
+          draftField.value = choice.text;
+          if (!choice.text) panel.querySelector('.notes-box').focus();
+        });
+        var span = document.createElement('span');
+        span.innerHTML = (choice.tag ? '<strong>' + escapeHtml(choice.tag) + (choice.text ? ':</strong> ' : '</strong>') : '')
+                         + highlight(choice.text);
+        label.appendChild(radio);
+        label.appendChild(span);
+        list.appendChild(label);
+      });
+    }
+
+    function fetchOptions(panel, more) {
+      var status = panel.querySelector('.options-status');
+      var moreBtn = panel.querySelector('.more-btn');
+      var shown = JSON.parse(panel.dataset.options || '[]');
+      var form = new FormData();
+      form.append('requirement', panel.dataset.requirement);
+      form.append('role_key', panel.querySelector('.role-select').value);
+      form.append('job_fields_json', jobFieldsJson);
+      form.append('avoid', JSON.stringify(more ? shown : []));
+      form.append('key_terms', panel.dataset.terms || '[]');
+      if (usingRealWording(panel)) form.append('source_bullet', panel.dataset.quote);
+      var token = panel._token = (panel._token || 0) + 1;  // a newer request wins
+      status.textContent = 'Drafting suggestions...';
+      moreBtn.disabled = true;
+      fetch('/suggest_options', { method: 'POST', body: form })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (token !== panel._token) return;
+          moreBtn.disabled = false;
+          if (data.error) {
+            status.textContent = "Couldn't draft suggestions just now. Describe it in the box below instead.";
+            return;
+          }
+          status.textContent = data.options.length ? '' : 'No new angles came back. Describe it in the box below.';
+          renderOptions(panel, more ? shown.concat(data.options) : data.options);
+        })
+        .catch(function () {
+          if (token !== panel._token) return;
+          moreBtn.disabled = false;
+          status.textContent = "Couldn't reach the dashboard. Describe it in the box below instead.";
+        });
+    }
+
+    document.querySelectorAll('.yes-box').forEach(function (box) {
+      var panel = document.getElementById(box.dataset.target);
+      var draftField = panel.querySelector('.draft-field');
+      function open() {
+        panel.classList.toggle('open', box.checked);
+        if (!box.checked || panel.dataset.ready) return;
+        panel.dataset.ready = '1';
+        // Clarifying a covered item starts from the current wording.
+        if (usingRealWording(panel) && !draftField.value) draftField.value = panel.dataset.quote;
+        // Drafts made during Analyze only apply to the role they were written
+        // for -- the Back button can restore the dropdown to a different one.
+        var drafted = JSON.parse(panel.dataset.options || '[]');
+        if (panel.querySelector('.role-select').value !== panel.dataset.draftedRole) drafted = [];
+        renderOptions(panel, drafted);
+        if (!drafted.length) fetchOptions(panel, false);
+      }
+      box.addEventListener('change', open);
+      open();  // the Back button can restore a box as already checked
+
+      panel.querySelector('.role-select').addEventListener('change', function () {
+        draftField.value = usingRealWording(panel) ? panel.dataset.quote : '';
+        panel.dataset.options = '[]';
+        renderOptions(panel, []);
+        fetchOptions(panel, false);
+      });
+      panel.querySelector('.more-btn').addEventListener('click', function () { fetchOptions(panel, true); });
+    });
+
+    // A ticked item needs something to work from: a picked draft or a note.
+    document.querySelector('form').addEventListener('submit', function (e) {
+      var firstBad = null;
+      document.querySelectorAll('.yes-box').forEach(function (box) {
+        var panel = document.getElementById(box.dataset.target);
+        var notes = panel.querySelector('.notes-box');
+        var bad = box.checked && !panel.querySelector('.draft-field').value && !notes.value.trim();
+        var error = panel.querySelector('.answer-error');
+        error.textContent = bad ? 'Pick the closest draft or tell me what you did (or uncheck this item).' : '';
+        error.style.display = bad ? 'block' : 'none';
+        notes.classList.toggle('field-error', bad);
+        if (bad && !firstBad) firstBad = panel;
+      });
+      if (firstBad) {
+        e.preventDefault();
+        firstBad.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  </script>
+</body>
+</html>
